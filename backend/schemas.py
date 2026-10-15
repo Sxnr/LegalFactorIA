@@ -1,0 +1,163 @@
+"""Esquemas Pydantic V2 compartidos por la API y el script de demostración.
+
+Reglas obligatorias (skill ley21719-arco):
+- Clasificación ARCO+ con tipo_derecho en mayúsculas y urgencia Alta/Media/Baja.
+- Siempre se incluye el campo `estado: "Pendiente de aprobación humana"`.
+- Solo se procesan datos sintéticos.
+"""
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+ESTADO_HUMANO = "Pendiente de aprobación humana"
+
+TextoCiudadano = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=10, max_length=4000),
+]
+
+
+class TipoDerecho(str, Enum):
+    ACCESO = "ACCESO"
+    RECTIFICACION = "RECTIFICACION"
+    CANCELACION = "CANCELACION"
+    OPOSICION = "OPOSICION"
+    PORTABILIDAD = "PORTABILIDAD"
+
+
+class Urgencia(str, Enum):
+    ALTA = "Alta"
+    MEDIA = "Media"
+    BAJA = "Baja"
+
+
+class AnalisisIA(BaseModel):
+    """Salida estructurada JSON que debe devolver el LLM.
+
+    Nota: no usar `json_schema_extra`/`examples` aquí; el SDK de Gemini
+    construye su Schema nativa desde este modelo y rechaza claves extra.
+    """
+
+    tipo_derecho: TipoDerecho = Field(
+        description=(
+            "Derecho ARCO+ principal ejercido por el ciudadano: "
+            "ACCESO, RECTIFICACION, CANCELACION, OPOSICION o PORTABILIDAD."
+        )
+    )
+    urgencia: Urgencia = Field(
+        description="Prioridad de tramitación: Alta, Media o Baja."
+    )
+    resumen_ia: str = Field(
+        min_length=20,
+        max_length=600,
+        description="Resumen objetivo y neutro de la solicitud del ciudadano.",
+    )
+    borrador_resolucion: str = Field(
+        min_length=50,
+        max_length=4000,
+        description=(
+            "Borrador de resolución motivada para revisión y aprobación "
+            "por una persona (human-in-the-loop). No es una resolución final."
+        ),
+    )
+
+
+class VistaFrontend(BaseModel):
+    """Adaptador al contrato de datos del frontend React (src/lib/types.ts)."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "textoLibre": "Quiero saber qué datos tiene de mí su banco...",
+                    "tipoDerecho": "acceso",
+                    "urgencia": "alta",
+                    "resumen": "Solicitud de acceso a datos personales bancarios.",
+                    "estado": "pendiente",
+                }
+            ]
+        }
+    )
+
+    textoLibre: str
+    tipoDerecho: str
+    urgencia: str
+    resumen: str
+    estado: str
+    createdAt: str
+
+
+class RespuestaAnalisis(BaseModel):
+    """Respuesta completa del endpoint: esquema legal + adaptador frontend."""
+
+    id: str
+    texto_ciudadano: TextoCiudadano
+    tipo_derecho: TipoDerecho
+    urgencia: Urgencia
+    resumen_ia: str
+    borrador_resolucion: str
+    estado: str = ESTADO_HUMANO
+    frontend: VistaFrontend
+    createdAt: str
+
+
+class AnalizarRequest(BaseModel):
+    """Cuerpo del POST /api/analizar-arco."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    texto: TextoCiudadano = Field(
+        description="Texto libre escrito por el ciudadano (datos sintéticos).",
+    )
+
+
+def _iso_now() -> str:
+    return (
+        datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    )
+
+
+_MAPEO_TIPO_FRONTEND = {
+    TipoDerecho.ACCESO.value: "acceso",
+    TipoDerecho.RECTIFICACION.value: "rectificacion",
+    TipoDerecho.CANCELACION.value: "cancelacion",
+    TipoDerecho.OPOSICION.value: "oposicion",
+    # El contrato actual del frontend no incluye 'portabilidad';
+    # se proyecta a 'acceso' (dato en poder del responsable) para no romperlo.
+    TipoDerecho.PORTABILIDAD.value: "acceso",
+}
+
+_MAPEO_URGENCIA_FRONTEND = {
+    Urgencia.ALTA.value: "alta",
+    Urgencia.MEDIA.value: "media",
+    Urgencia.BAJA.value: "baja",
+}
+
+
+def construir_respuesta(
+    id_solicitud: str, texto: str, analisis: AnalisisIA
+) -> RespuestaAnalisis:
+    """Compone la respuesta legal + el bloque adaptado al frontend."""
+    fecha = _iso_now()
+    vista = VistaFrontend(
+        textoLibre=texto,
+        tipoDerecho=_MAPEO_TIPO_FRONTEND[analisis.tipo_derecho.value],
+        urgencia=_MAPEO_URGENCIA_FRONTEND[analisis.urgencia.value],
+        resumen=analisis.resumen_ia,
+        estado="pendiente",
+        createdAt=fecha,
+    )
+    return RespuestaAnalisis(
+        id=id_solicitud,
+        texto_ciudadano=texto,
+        tipo_derecho=analisis.tipo_derecho,
+        urgencia=analisis.urgencia,
+        resumen_ia=analisis.resumen_ia,
+        borrador_resolucion=analisis.borrador_resolucion,
+        estado=ESTADO_HUMANO,
+        frontend=vista,
+        createdAt=fecha,
+    )

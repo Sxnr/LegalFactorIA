@@ -1,0 +1,18 @@
+# Python y entornos virtuales
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Variables de entorno
+.env
+*.env.local
+
+# Base de datos local
+*.db
+*.sqlite3
+
+# Frontend
+node_modules/
+dist/
+EOF
