@@ -1,1 +1,0 @@
-{"root":["./src/main.tsx","./src/vite-env.d.ts","./src/app/App.tsx","./src/app/routes.tsx","./src/lib/api.ts","./src/lib/mockData.ts","./src/lib/types.ts","./src/pages/admin/DashboardPage.tsx","./src/pages/public/SolicitudPage.tsx","./vite.config.ts"],"version":"5.9.3"}

@@ -4,15 +4,24 @@ venv/
 __pycache__/
 *.pyc
 
-# Variables de entorno
+# Variables de entorno (.env, .env.local, .env.production, .env.development, ...)
 .env
+.env.*
 *.env.local
+!.env.example
 
 # Base de datos local
 *.db
 *.sqlite3
 
-# Frontend
+# Frontend / build artifacts
 node_modules/
 dist/
-EOF
+*.tsbuildinfo
+
+# Basura de sistema e IDE
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
