@@ -66,28 +66,19 @@ class AnalisisIA(BaseModel):
 
 
 class VistaFrontend(BaseModel):
-    """Adaptador al contrato de datos del frontend React (src/lib/types.ts)."""
+    """Adaptador al contrato de datos del frontend React (src/lib/types.ts).
 
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [
-                {
-                    "textoLibre": "Quiero saber qué datos tiene de mí su banco...",
-                    "tipoDerecho": "acceso",
-                    "urgencia": "alta",
-                    "resumen": "Solicitud de acceso a datos personales bancarios.",
-                    "estado": "pendiente",
-                }
-            ]
-        }
-    )
+    Equivale exactamente a la interfaz `Solicitud` del frontend.
+    """
 
+    id: str
     textoLibre: str
     tipoDerecho: str
     urgencia: str
     resumen: str
     estado: str
     createdAt: str
+    borradorResolucion: str
 
 
 class RespuestaAnalisis(BaseModel):
@@ -114,6 +105,29 @@ class AnalizarRequest(BaseModel):
     )
 
 
+class EstadoSolicitud(str, Enum):
+    """Estado de flujo de trabajo (human-in-the-loop) del frontend."""
+
+    PENDIENTE = "pendiente"
+    APROBADA = "aprobada"
+    RECHAZADA = "rechazada"
+
+
+# Texto legal asociado a cada estado de flujo. El literal por defecto es el
+# exigido por el skill ley21719-arco; tras la revisión humana se actualiza.
+ESTADO_LEGAL = {
+    EstadoSolicitud.PENDIENTE: ESTADO_HUMANO,
+    EstadoSolicitud.APROBADA: "Aprobada por revisión humana",
+    EstadoSolicitud.RECHAZADA: "Rechazada por revisión humana",
+}
+
+
+class ActualizarEstadoRequest(BaseModel):
+    """Cuerpo del PATCH /api/solicitudes/{id}/estado."""
+
+    estado: EstadoSolicitud
+
+
 def _iso_now() -> str:
     return (
         datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -125,9 +139,7 @@ _MAPEO_TIPO_FRONTEND = {
     TipoDerecho.RECTIFICACION.value: "rectificacion",
     TipoDerecho.CANCELACION.value: "cancelacion",
     TipoDerecho.OPOSICION.value: "oposicion",
-    # El contrato actual del frontend no incluye 'portabilidad';
-    # se proyecta a 'acceso' (dato en poder del responsable) para no romperlo.
-    TipoDerecho.PORTABILIDAD.value: "acceso",
+    TipoDerecho.PORTABILIDAD.value: "portabilidad",
 }
 
 _MAPEO_URGENCIA_FRONTEND = {
@@ -143,12 +155,14 @@ def construir_respuesta(
     """Compone la respuesta legal + el bloque adaptado al frontend."""
     fecha = _iso_now()
     vista = VistaFrontend(
+        id=id_solicitud,
         textoLibre=texto,
         tipoDerecho=_MAPEO_TIPO_FRONTEND[analisis.tipo_derecho.value],
         urgencia=_MAPEO_URGENCIA_FRONTEND[analisis.urgencia.value],
         resumen=analisis.resumen_ia,
-        estado="pendiente",
+        estado=EstadoSolicitud.PENDIENTE.value,
         createdAt=fecha,
+        borradorResolucion=analisis.borrador_resolucion,
     )
     return RespuestaAnalisis(
         id=id_solicitud,

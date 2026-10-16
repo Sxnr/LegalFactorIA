@@ -1,7 +1,12 @@
 // Contrato único de datos: la fuente de verdad de la aplicación.
 // Si una vista necesita un campo nuevo, se agrega AQUÍ, nunca localmente.
 
-export type TipoDerecho = 'acceso' | 'rectificacion' | 'cancelacion' | 'oposicion';
+export type TipoDerecho =
+  | 'acceso'
+  | 'rectificacion'
+  | 'cancelacion'
+  | 'oposicion'
+  | 'portabilidad';
 
 export type Urgencia = 'baja' | 'media' | 'alta';
 
@@ -15,4 +20,5 @@ export interface Solicitud {
   resumen: string;
   estado: Estado;
   createdAt: string;     // ISO: "2026-10-15T14:30:00Z"
+  borradorResolucion?: string; // propuesta jurídica de la IA (human-in-the-loop)
 }

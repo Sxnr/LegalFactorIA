@@ -11,7 +11,13 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-from schemas import AnalisisIA, RespuestaAnalisis, construir_respuesta
+from schemas import (
+    ESTADO_LEGAL,
+    AnalisisIA,
+    EstadoSolicitud,
+    RespuestaAnalisis,
+    construir_respuesta,
+)
 
 load_dotenv()
 
@@ -147,6 +153,21 @@ class AlmacenSolicitudes:
 
     def listar(self) -> list[RespuestaAnalisis]:
         return list(self._solicitudes)
+
+    def actualizar_estado(
+        self, solicitud_id: str, estado: EstadoSolicitud
+    ) -> RespuestaAnalisis | None:
+        """Actualiza el estado de flujo (human-in-the-loop) de una solicitud.
+
+        Sincroniza `frontend.estado` (contrato React) y el campo legal
+        `estado` (literal exigido por el skill hasta que un humano decide).
+        """
+        for solicitud in self._solicitudes:
+            if solicitud.id == solicitud_id:
+                solicitud.frontend.estado = estado.value
+                solicitud.estado = ESTADO_LEGAL[estado]
+                return solicitud
+        return None
 
 
 almacen = AlmacenSolicitudes()

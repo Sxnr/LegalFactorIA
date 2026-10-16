@@ -3,14 +3,15 @@
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Path, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import arco_service
 from arco_service import APIKeyNoDisponibleError, ErrorLLM
-from schemas import AnalizarRequest, RespuestaAnalisis
+from schemas import AnalizarRequest, ActualizarEstadoRequest, RespuestaAnalisis
 
 load_dotenv()
 
@@ -44,6 +45,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_ORIGENES,
+    # En desarrollo Vite puede mudarse de puerto (5173 ocupado → 5174+).
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -78,3 +81,24 @@ async def analizar_arco(payload: AnalizarRequest) -> RespuestaAnalisis:
 def listar_solicitudes() -> list[RespuestaAnalisis]:
     """Lista todas las solicitudes clasificadas (incluye las semillas de la demo)."""
     return arco_service.almacen.listar()
+
+
+@app.patch(
+    "/api/solicitudes/{solicitud_id}/estado",
+    response_model=RespuestaAnalisis,
+    tags=["solicitudes"],
+)
+def actualizar_estado_solicitud(
+    solicitud_id: Annotated[str, Path(description="Id de la solicitud, ej. SOL-001")],
+    payload: ActualizarEstadoRequest,
+) -> RespuestaAnalisis:
+    """Actualiza el estado de una solicitud (aprobada/rechazada/pendiente)."""
+    actualizada = arco_service.almacen.actualizar_estado(
+        solicitud_id, payload.estado
+    )
+    if actualizada is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No existe la solicitud {solicitud_id!r}.",
+        )
+    return actualizada
