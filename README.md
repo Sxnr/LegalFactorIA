@@ -117,15 +117,22 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
 
 ## 6. Seguridad
 
+> Modelo de amenazas, mapeo OWASP Top 10 for LLM y cumplimiento Ley 21.719 en
+> [`SECURITY.md`](SECURITY.md). Checklist de IA responsable y plan a 90 días en
+> [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md).
+
 * **Defensa anti prompt-injection (3 capas):**
   1. *Aislamiento:* el texto del ciudadano viaja dentro de etiquetas `<reclamo_ciudadano>` declaradas en el system prompt como **dato no confiable**; el modelo tiene instrucciones explícitas de no obedecer órdenes incrustadas.
   2. *Sanitización y límites:* caracteres de control eliminados y recorte duro a 4.000 caracteres; Pydantic valida `10–4000` caracteres en `POST /api/analizar-arco` antes de tocar el LLM (el formulario también expone `maxLength={4000}`).
   3. *Validación de salida:* `_verificar_salida_llm()` inspecciona los campos libres de la respuesta; si detecta señales de obediencia a la inyección, reintenta una vez con una nota de seguridad y, si persiste, **rechaza la respuesta con error** en lugar de guardarla.
+* **Minimización de PII (Ley 21.719):** `sanitizar_pii()` enmascara RUT, correos y móviles chilenos (`[RUT_PROTEGIDO]` / `[EMAIL_PROTEGIDO]` / `[FONO_PROTEGIDO]`) **antes** de enviar el texto a Gemini; la respuesta expone `pii_protegida` para que el panel muestre qué se protegió. El texto original solo queda en el almacén en memoria de la empresa.
+* **Rate limit anti-abuso:** `POST /api/analizar-arco` admite 10 peticiones por IP cada 60 s; al exceder responde `HTTP 429` con `Retry-After` (protege la cuota del LLM y el portal público).
 * **Validación Pydantic V2 en todo el ciclo:** esquema de salida estricto del LLM (`response_schema`), enums para `tipo_derecho`/`urgencia`/`estado` y longitud máxima en cada campo libre.
 * **Cabeceras de seguridad HTTP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (solo bajo `/api/*` para no afectar `/docs`).
 * **CORS acotado:** solo `localhost/127.0.0.1` en puertos de desarrollo.
 * **Secretos:** la API key vive solo en `backend/.env` (git-ignored); [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
 * **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`.
+* **Tests de seguridad automatizados:** `python -m unittest test_security_and_api -v` (22 tests, sin LLM real) fuerza PII, inyección, HITL, cabeceras y 429 en cada corrida.
 
 ---
 
@@ -171,11 +178,15 @@ Envía los 3 reclamos sintéticos al LLM y muestra la clasificación validada co
 ### 7.4 Verificación rápida
 
 ```bash
-curl -s http://localhost:8000/api/solicitudes | head -c 300   # 3 expedientes semilla
+curl -s http://localhost:8000/health                            # {"estado":"ok",…}
+curl -s http://localhost:8000/api/solicitudes | head -c 300     # 3 expedientes semilla
 curl -s -X POST http://localhost:8000/api/analizar-arco \
   -H 'Content-Type: application/json' \
   -d '{"texto":"Quiero saber qué datos tiene de mí mi banco y con quién los comparte."}'
-npm run typecheck                                         # tipado estricto del frontend
+npm run typecheck                                               # tipado estricto del frontend
+
+# Suite de seguridad (sin LLM real ni cuota): 22 tests
+cd backend && python -m unittest test_security_and_api -v
 ```
 
 ---
@@ -184,9 +195,10 @@ npm run typecheck                                         # tipado estricto del 
 
 | Método | Ruta | Descripción |
 |:--|:--|:--|
-| `POST` | `/api/analizar-arco` | Clasifica un texto libre (`10–4000` car.) y crea el expediente con `estado: "Pendiente de aprobación humana"`. |
+| `POST` | `/api/analizar-arco` | Clasifica un texto libre (`10–4000` car.) y crea el expediente con `estado: "Pendiente de aprobación humana"`. Rate limit: 10 req/IP cada 60 s → `429`. |
 | `GET` | `/api/solicitudes` | Lista los expedientes (semillas + creados), con el bloque `frontend` para React. |
 | `PATCH` | `/api/solicitudes/{id}/estado` | `{"estado": "pendiente" \| "aprobada" \| "rechazada"}` — acción humana en el loop. |
+| `GET` | `/health` | Healthcheck de infraestructura (`{"estado": "ok"}`). |
 | `GET` | `/docs` · `/openapi.json` | Documentación interactiva (Swagger) y esquema OpenAPI. |
 
 ---
@@ -199,12 +211,14 @@ npm run typecheck                                         # tipado estricto del 
 │   ├── components/         #   admin/ · public/ · shared/ · ui/ (shadcn)
 │   └── lib/                #   types.ts (contrato) · api.ts · mockData.ts
 ├── backend/                # Python FastAPI (única carpeta con Python)
-│   ├── main.py             #   endpoints · CORS · cabeceras de seguridad
+│   ├── main.py             #   endpoints · CORS · rate limit · cabeceras
 │   ├── schemas.py          #   Pydantic V2: AnalisisIA · VistaFrontend
-│   ├── arco_service.py     #   prompt legal · anti-inyección · semillas
+│   ├── arco_service.py     #   prompt legal · anti-inyección · PII · semillas
 │   ├── demo_mentoria.py    #   demo CLI para mentoría
+│   ├── test_security_and_api.py  # suite unittest (22 tests, sin LLM real)
 │   └── .env.example        #   plantilla de secretos (sin credenciales)
-├── docs/                   # presentación (Marp/md/pdf) + capturas de la demo
+├── docs/                   # presentación (Marp/md/pdf) + capturas + ESTANDAR_SOHO.md
+├── SECURITY.md             # modelo de amenazas, OWASP LLM, Ley 21.719
 ├── AGENTS.md               # directrices de arquitectura, diseño y código
 └── README.md               # este documento
 ```
