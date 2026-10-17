@@ -135,6 +135,7 @@ export default function SolicitudPage() {
                   disabled={cargando}
                   required
                   minLength={MINIMO_CARACTERES}
+                  maxLength={4000}
                   aria-describedby="reclamo-ayuda"
                   className="min-h-40 border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus-visible:border-stone-900 focus-visible:ring-stone-900/20"
                 />

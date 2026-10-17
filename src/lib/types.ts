@@ -22,4 +22,6 @@ export interface Solicitud {
   createdAt: string;     // ISO: "2026-10-15T14:30:00Z"
   solicitante?: { nombre: string; rut: string }; // identificación (README §4); el backend puede omitirla
   borradorResolucion?: string; // propuesta jurídica de la IA (human-in-the-loop)
+  // Explicabilidad: por qué la IA asignó esa prioridad (plazo legal + riesgo UF).
+  justificacionUrgencia?: string;
 }

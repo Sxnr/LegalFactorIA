@@ -56,6 +56,11 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
 
         <TableCell className="align-top">
           <UrgencyBadge urgencia={solicitud.urgencia} />
+          {solicitud.justificacionUrgencia && (
+            <p className="mt-1.5 max-w-[210px] whitespace-normal break-words text-[11px] leading-snug text-stone-500">
+              {solicitud.justificacionUrgencia}
+            </p>
+          )}
         </TableCell>
 
         <TableCell className="max-w-[340px] align-top whitespace-normal">

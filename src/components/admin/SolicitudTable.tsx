@@ -49,7 +49,9 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
                 Solicitante
               </TableHead>
               <TableHead className={`w-[130px] ${CLASE_CABECERA}`}>Derecho</TableHead>
-              <TableHead className={`w-[95px] ${CLASE_CABECERA}`}>Urgencia</TableHead>
+              <TableHead className={`w-[220px] ${CLASE_CABECERA}`}>
+                Urgencia · por qué
+              </TableHead>
               <TableHead className={CLASE_CABECERA}>Triaje IA · 5 segundos</TableHead>
               <TableHead className={`w-[250px] ${CLASE_CABECERA}`}>Acción humana</TableHead>
             </TableRow>

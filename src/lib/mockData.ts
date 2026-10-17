@@ -10,6 +10,8 @@ export const solicitudesMock: Solicitud[] = [
       'Quiero saber qué datos personales tiene de mí su banco y con quién los comparte.',
     tipoDerecho: 'acceso',
     urgencia: 'alta',
+    justificacionUrgencia:
+      'Prioridad Alta: derecho de acceso con plazo de 2 días hábiles (art. 14) y posible compartición con terceros; exposición a multas de hasta 10.000 UF.',
     resumen: 'Solicitud de acceso a datos personales y terceros receptores.',
     estado: 'pendiente',
     createdAt: '2026-10-14T09:15:00Z',
@@ -23,6 +25,8 @@ export const solicitudesMock: Solicitud[] = [
       'Por favor eliminen mi cuenta, ya no quiero que conserven mi información.',
     tipoDerecho: 'cancelacion',
     urgencia: 'media',
+    justificacionUrgencia:
+      'Prioridad Media: cancelación sin perjuicio inminente, sujeta al plazo general de 10 días hábiles (art. 16) para eliminar los datos asociados.',
     resumen: 'Solicitud de cancelación y eliminación de cuenta de usuario.',
     estado: 'pendiente',
     createdAt: '2026-10-15T16:40:00Z',

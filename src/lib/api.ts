@@ -23,6 +23,10 @@ function aSolicitud(datos: BloqueFrontend): Solicitud {
     textoLibre: String(bloque.textoLibre ?? datos.texto_ciudadano ?? ''),
     tipoDerecho: (bloque.tipoDerecho ?? datos.tipo_derecho) as Solicitud['tipoDerecho'],
     urgencia: (bloque.urgencia ?? datos.urgencia) as Solicitud['urgencia'],
+    justificacionUrgencia:
+      typeof (bloque.justificacionUrgencia ?? datos.justificacion_urgencia) === 'string'
+        ? (bloque.justificacionUrgencia ?? datos.justificacion_urgencia) as string
+        : undefined,
     resumen: String(bloque.resumen ?? datos.resumen_ia ?? ''),
     estado: (bloque.estado as Estado) ?? 'pendiente',
     createdAt: String(bloque.createdAt ?? datos.createdAt ?? ''),
