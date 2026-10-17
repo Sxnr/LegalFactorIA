@@ -80,6 +80,8 @@ export default function DashboardPage() {
         <ChipResumen valor={aprobadas} etiqueta="Aprobadas" />
       </section>
 
+      <ImpactoNegocio total={solicitudes.length} />
+
       {fuente === 'mock' && (
         <p
           role="status"
@@ -132,6 +134,81 @@ function ChipResumen({ valor, etiqueta }: { valor: number; etiqueta: string }) {
       <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
         {etiqueta}
       </span>
+    </div>
+  );
+}
+
+// Métrica Norte del pitch: impacto de negocio calculado en vivo de la bandeja.
+// Triaje manual (20 min: lectura 3 + validación 5 + análisis legal 5 + redacción 7)
+// → 5 s de IA más la aprobación de una persona (human-in-the-loop).
+const MINUTOS_MANUALES_POR_CASO = 20;
+const SEGUNDOS_IA_POR_CASO = 5;
+
+function formatearAhorro(minutos: number): string {
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  if (horas === 0) return `${resto} min`;
+  return `${horas} h ${String(resto).padStart(2, '0')} min`;
+}
+
+function ImpactoNegocio({ total }: { total: number }) {
+  const minutosAhorrados = total * MINUTOS_MANUALES_POR_CASO;
+  const horasHombre = (minutosAhorrados / 60).toLocaleString('es-CL', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+
+  return (
+    <section
+      aria-label="Impacto de negocio (métrica norte)"
+      className="mb-5 border border-stone-300 bg-white shadow-sm"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-200 px-4 py-2">
+        <h2 className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+          Impacto de negocio · métrica norte
+        </h2>
+        <p className="font-mono text-[11px] text-stone-500">
+          triaje manual {MINUTOS_MANUALES_POR_CASO} min → IA {SEGUNDOS_IA_POR_CASO} s + aprobación humana
+        </p>
+      </div>
+
+      <dl className="grid gap-px bg-stone-200 sm:grid-cols-3">
+        <Metrica
+          etiqueta="Tiempo ahorrado en la bandeja"
+          valor={formatearAhorro(minutosAhorrados)}
+          nota={`${total} caso(s) × ${MINUTOS_MANUALES_POR_CASO} min manuales`}
+        />
+        <Metrica
+          etiqueta="Ahorro en horas-hombre legales"
+          valor={`${horasHombre} h`}
+          nota="lectura 3 + validación 5 + análisis 5 + redacción 7 min"
+        />
+        <Metrica
+          etiqueta="Prevención de multas · Ley 21.719"
+          valor="5.000 – 10.000 UF"
+          nota="infracciones leves hasta 5.000 UF · graves hasta 10.000 UF"
+        />
+      </dl>
+    </section>
+  );
+}
+
+function Metrica({
+  etiqueta,
+  valor,
+  nota,
+}: {
+  etiqueta: string;
+  valor: string;
+  nota: string;
+}) {
+  return (
+    <div className="bg-white px-4 py-2.5">
+      <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+        {etiqueta}
+      </dt>
+      <dd className="mt-0.5 font-mono text-lg font-bold text-stone-900">{valor}</dd>
+      <dd className="text-[11px] text-stone-500">{nota}</dd>
     </div>
   );
 }
