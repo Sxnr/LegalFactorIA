@@ -1,6 +1,8 @@
 """API FastAPI de LegalFactorIA: clasificación ARCO+ bajo la Ley 21.719."""
 
 import os
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -76,15 +78,72 @@ async def cabeceras_seguridad(request: Request, call_next):
     return respuesta
 
 
+# ── Límite de tasa por IP (OWASP LLM04: denegación de servicio al modelo) ──
+# Ventana deslizante en memoria: protege la cuota del LLM y evita abuso del
+# portal público sin necesidad de dependencias externas (MVP en memoria).
+
+_MAX_PETICIONES = 10
+_VENTANA_SEGUNDOS = 60
+
+
+class RateLimiter:
+    """Controla cuántas peticiones hace cada IP en una ventana deslizante."""
+
+    def __init__(self, maximo: int = _MAX_PETICIONES, ventana_s: int = _VENTANA_SEGUNDOS):
+        self.maximo = maximo
+        self.ventana_s = ventana_s
+        self._historial: dict[str, deque[float]] = {}
+
+    def _ventana(self, ip: str) -> deque[float]:
+        return self._historial.setdefault(ip, deque())
+
+    def permitida(self, ip: str, ahora: float | None = None) -> bool:
+        """True si la IP aún está bajo el cupo; registra el intento si lo está."""
+        instante = time.monotonic() if ahora is None else ahora
+        ventana = self._ventana(ip)
+        while ventana and instante - ventana[0] >= self.ventana_s:
+            ventana.popleft()
+        if len(ventana) >= self.maximo:
+            return False
+        ventana.append(instante)
+        return True
+
+    def limpiar(self) -> None:
+        """Vacía todo el estado (usado por la suite de tests)."""
+        self._historial.clear()
+
+
+limitador = RateLimiter()
+
+
+@app.get("/health", tags=["salud"])
+def healthcheck() -> dict[str, str]:
+    """Healthcheck sin autenticación para sondeos de infraestructura."""
+    return {"estado": "ok", "servicio": "legalfactoria-api", "version": "0.1.0"}
+
+
 @app.post(
     "/api/analizar-arco",
     response_model=RespuestaAnalisis,
     tags=["clasificación"],
 )
-async def analizar_arco(payload: AnalizarRequest) -> RespuestaAnalisis:
+async def analizar_arco(
+    payload: AnalizarRequest, request: Request
+) -> RespuestaAnalisis:
     """Clasifica un texto libre de un ciudadano como solicitud ARCO+."""
+    ip = request.client.host if request.client else "desconocida"
+    if not limitador.permitida(ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Demasiadas solicitudes desde su IP: máximo "
+                f"{limitador.maximo} cada {limitador.ventana_s} segundos. "
+                "Intente de nuevo en un minuto."
+            ),
+            headers={"Retry-After": str(limitador.ventana_s)},
+        )
     try:
-        analisis = await arco_service.analizar_texto(payload.texto)
+        analisis, pii_protegida = await arco_service.analizar_texto(payload.texto)
     except APIKeyNoDisponibleError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
@@ -93,7 +152,7 @@ async def analizar_arco(payload: AnalizarRequest) -> RespuestaAnalisis:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
         ) from exc
-    return arco_service.almacen.agregar(payload.texto, analisis)
+    return arco_service.almacen.agregar(payload.texto, analisis, pii_protegida)
 
 
 @app.get(

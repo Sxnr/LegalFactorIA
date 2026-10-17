@@ -92,6 +92,10 @@ class VistaFrontend(BaseModel):
     estado: str
     createdAt: str
     borradorResolucion: str
+    piiProtegida: list[str] = Field(
+        default_factory=list,
+        description="Tipos de PII enmascarados antes de enviar el texto al LLM.",
+    )
 
 
 class RespuestaAnalisis(BaseModel):
@@ -105,6 +109,13 @@ class RespuestaAnalisis(BaseModel):
     resumen_ia: str
     borrador_resolucion: str
     estado: str = ESTADO_HUMANO
+    pii_protegida: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Tipos de PII que NO viajaron al LLM (minimización, Ley 21.719): "
+            "alguno de RUT, EMAIL, FONO."
+        ),
+    )
     frontend: VistaFrontend
     createdAt: str
 
@@ -168,10 +179,14 @@ _MAPEO_URGENCIA_FRONTEND = {
 
 
 def construir_respuesta(
-    id_solicitud: str, texto: str, analisis: AnalisisIA
+    id_solicitud: str,
+    texto: str,
+    analisis: AnalisisIA,
+    pii_protegida: list[str] | None = None,
 ) -> RespuestaAnalisis:
     """Compone la respuesta legal + el bloque adaptado al frontend."""
     fecha = _iso_now()
+    tipos = list(pii_protegida or [])
     vista = VistaFrontend(
         id=id_solicitud,
         textoLibre=texto,
@@ -182,6 +197,7 @@ def construir_respuesta(
         estado=EstadoSolicitud.PENDIENTE.value,
         createdAt=fecha,
         borradorResolucion=analisis.borrador_resolucion,
+        piiProtegida=tipos,
     )
     return RespuestaAnalisis(
         id=id_solicitud,
@@ -192,6 +208,7 @@ def construir_respuesta(
         resumen_ia=analisis.resumen_ia,
         borrador_resolucion=analisis.borrador_resolucion,
         estado=ESTADO_HUMANO,
+        pii_protegida=tipos,
         frontend=vista,
         createdAt=fecha,
     )

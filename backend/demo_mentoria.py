@@ -72,6 +72,11 @@ def _mostrar(numero: int, texto: str, r: RespuestaAnalisis) -> None:
         f"estado={r.frontend.estado}"
     ))
     print(_párrafo(f"justificacionUrgencia={r.frontend.justificacionUrgencia}"))
+    if r.pii_protegida:
+        print(_c("  Minimización PII (Ley 21.719):", "negrita"))
+        print(_párrafo(
+            f"PII enmascarada antes de viajar al LLM: {', '.join(r.pii_protegida)}"
+        ))
 
 
 # La cuota free tier de Gemini admite ~5 req/min por modelo: se espacian las
@@ -83,13 +88,15 @@ _ESPERA_SEGUNDA_RONDA = 50.0
 async def _intentar_caso(indice: int, total: int, texto: str) -> RespuestaAnalisis | None:
     print(f"  · consultando caso {indice}/{total} ...", end="", flush=True)
     try:
-        analisis = await arco_service.analizar_texto(texto)
+        analisis, pii_protegida = await arco_service.analizar_texto(texto)
     except (APIKeyNoDisponibleError, ErrorLLM) as exc:
         print(" " + _c("ERROR", "rojo"))
         print(_párrafo(f"⚠ {exc}"))
         return None
     print(" " + _c("ok", "verde"))
-    return construir_respuesta(f"SOL-{indice:03d}", texto, analisis)
+    return construir_respuesta(
+        f"SOL-{indice:03d}", texto, analisis, pii_protegida
+    )
 
 
 async def _principal() -> int:

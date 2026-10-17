@@ -6,6 +6,7 @@ Solo procesa datos sintéticos.
 
 import asyncio
 import os
+import re
 
 from dotenv import load_dotenv
 from google import genai
@@ -155,6 +156,60 @@ def _sanitizar_texto_ciudadano(texto: str) -> str:
     return limpio.strip()[:4000]
 
 
+# ── Minimización de datos personales (Ley 21.719, art. 3.º "minimización") ──
+# El texto llega al LLM con la PII enmascarada: el modelo clasifica sobre la
+# PETICIÓN, no sobre la identidad. El texto original se conserva únicamente
+# en el almacén en memoria de la empresa (ella ya es la dueña de ese dato).
+
+# RUT chileno escrito como lo hacen las personas: 12.345.678-5, 12345678-5
+# o 12.345.678 (sin DV). Un run de 9 dígitos SIN separadores (912345678) NO
+# se considera RUT: en Chile eso es un móvil, y así lo trata la regex de fono.
+_RUT = re.compile(
+    r"\b\d{1,2}(?:\.\d{3}){2}-[\dkK]\b"  # 12.345.678-5 / 1.234.567-8
+    r"|\b\d{8}-[\dkK]\b"  # 12345678-5 (sin puntos)
+    r"|\b\d{1,2}(?:\.\d{3}){2}\b"  # 12.345.678 (sin dígito verificador)
+)
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]{2,}\b")
+# Fono chileno móvil: 9 1234 5678 · +56 9 1234 5678 · 56912345678 · 912345678
+# (lookarounds en vez de \b para capturar el prefijo +56 completo)
+_FONO = re.compile(
+    r"(?<!\w)\+?(?:56[\s.-]?)?9[\s.-]?\d{4}[\s.-]?\d{4}(?!\w)"
+)
+
+# Orden de aplicación: el RUT va primero para no confundir su parte final
+# (8 dígitos + dígito verificador) con un fono móvil de 9 dígitos.
+_MASCARAS: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (_RUT, "[RUT_PROTEGIDO]", "RUT"),
+    (_EMAIL, "[EMAIL_PROTEGIDO]", "EMAIL"),
+    (_FONO, "[FONO_PROTEGIDO]", "FONO"),
+)
+
+
+def sanitizar_pii(texto: str) -> tuple[str, list[str]]:
+    """Enmascara PII chilena antes de enviar el texto al LLM.
+
+    Detecta RUTs, correos electrónicos y teléfonos móviles chilenos y los
+    reemplaza por marcadores opacos ([RUT_PROTEGIDO], [EMAIL_PROTEGIDO],
+    [FONO_PROTEGIDO]), cumpliendo el principio de minimización de la
+    Ley 21.719. Devuelve el texto enmascarado y la lista de tipos de PII
+    protegidos (sin duplicados, en orden estable).
+    """
+    enmascarado = texto
+    tipos: list[str] = []
+    for patron, marcador, tipo in _MASCARAS:
+        if not patron.search(enmascarado):
+            continue
+        enmascarado = patron.sub(marcador, enmascarado)
+        if tipo not in tipos:
+            tipos.append(tipo)
+    return enmascarado, tipos
+
+
+def _preparar_para_llm(texto: str) -> tuple[str, list[str]]:
+    """Pipeline de entrada al LLM: saneo + minimización de PII."""
+    return sanitizar_pii(_sanitizar_texto_ciudadano(texto))
+
+
 def _envolver_para_llm(texto: str) -> str:
     """Aísla el reclamo del ciudadano en etiquetas de dato no confiable."""
     return (
@@ -186,15 +241,18 @@ def _verificar_salida_llm(analisis: AnalisisIA) -> None:
                 )
 
 
-async def analizar_texto(texto: str) -> AnalisisIA:
+async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
     """Envía el texto al LLM y devuelve el análisis ARCO+ validado por Pydantic.
 
-    El texto del ciudadano se sanea y se envía delimitado como dato no
-    confiable; la salida se revalida contra inyecciones antes de devolverse.
-    Reintenta ante errores transitorios del servicio (503/429/timeout).
+    El texto se sanea y se enmascara (PII minimizada) antes de viajar al LLM,
+    delimitado como dato no confiable; la salida se revalida contra
+    inyecciones antes de devolverse. Devuelve el análisis y la lista de tipos
+    de PII protegidos en la entrada. Reintenta ante errores transitorios
+    (503/429/timeout).
     """
     cliente = _crear_cliente()
-    contenido_base = _envolver_para_llm(_sanitizar_texto_ciudadano(texto))
+    texto_llm, pii_protegida = _preparar_para_llm(texto)
+    contenido_base = _envolver_para_llm(texto_llm)
     contenido = contenido_base
     rechazos_inyeccion = 0
     for intento in range(_MAX_INTENTOS):
@@ -223,7 +281,7 @@ async def analizar_texto(texto: str) -> AnalisisIA:
         if isinstance(analisis, AnalisisIA):
             try:
                 _verificar_salida_llm(analisis)
-                return analisis
+                return analisis, pii_protegida
             except ErrorLLM:
                 rechazos_inyeccion += 1
                 if rechazos_inyeccion >= _MAX_RECHAZOS_INYECCION:
@@ -245,10 +303,24 @@ class AlmacenSolicitudes:
         self._solicitudes: list[RespuestaAnalisis] = []
         self._contador = 0
 
-    def agregar(self, texto: str, analisis: AnalisisIA) -> RespuestaAnalisis:
+    def agregar(
+        self,
+        texto: str,
+        analisis: AnalisisIA,
+        pii_protegida: list[str] | None = None,
+    ) -> RespuestaAnalisis:
+        """Registra una solicitud clasificada.
+
+        `texto` es el ORIGINAL del ciudadano (dueña la empresa, controlador
+        de datos); `pii_protegida` lista los tipos de PII que NO viajaron al
+        LLM (minimización).
+        """
         self._contador += 1
         respuesta = construir_respuesta(
-            id_solicitud=f"SOL-{self._contador:03d}", texto=texto, analisis=analisis
+            id_solicitud=f"SOL-{self._contador:03d}",
+            texto=texto,
+            analisis=analisis,
+            pii_protegida=pii_protegida or [],
         )
         self._solicitudes.append(respuesta)
         return respuesta
