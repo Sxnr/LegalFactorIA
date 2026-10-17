@@ -24,4 +24,7 @@ export interface Solicitud {
   borradorResolucion?: string; // propuesta jurídica de la IA (human-in-the-loop)
   // Explicabilidad: por qué la IA asignó esa prioridad (plazo legal + riesgo UF).
   justificacionUrgencia?: string;
+  // Minimización (Ley 21.719): tipos de PII (RUT/EMAIL/FONO) enmascarados
+  // antes de enviar el texto al LLM. El texto original solo queda para el humano.
+  piiProtegida?: string[];
 }

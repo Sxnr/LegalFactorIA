@@ -4,7 +4,7 @@
 // al ciudadano (human-in-the-loop, README §1).
 
 import { useState, type FormEvent } from 'react';
-import { LoaderCircle, Send } from 'lucide-react';
+import { LoaderCircle, Lock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -140,10 +140,19 @@ export default function SolicitudPage() {
                   className="min-h-40 border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus-visible:border-stone-900 focus-visible:ring-stone-900/20"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p id="reclamo-ayuda" className="text-xs text-stone-500">
-                    Descríbalo con sus palabras. No necesita adjuntar documentos
-                    en este paso.
-                  </p>
+                  <div id="reclamo-ayuda" className="max-w-sm space-y-1 text-xs text-stone-500">
+                    <p>
+                      Descríbalo con sus palabras. No necesita adjuntar documentos
+                      en este paso.
+                    </p>
+                    <p className="flex items-start gap-1.5 text-stone-400">
+                      <Lock aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                      <span>
+                        Sus RUT, correos y teléfonos se minimizan automáticamente
+                        antes del análisis IA. Demo con datos 100 % sintéticos.
+                      </span>
+                    </p>
+                  </div>
                   <p
                     aria-live="polite"
                     className="font-mono text-[11px] text-stone-500"

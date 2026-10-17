@@ -2,6 +2,7 @@
 // La lógica de datos no cambia; la lectura pasa a tabla de expedientes.
 
 import { useCallback, useEffect, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { cambiarEstado, listarSolicitudes } from '@/lib/api';
 import { SolicitudTable } from '@/components/admin/SolicitudTable';
 import type { Estado, Solicitud } from '@/lib/types';
@@ -74,7 +75,9 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      <section aria-label="Resumen de bandeja" className="mb-5 flex flex-wrap gap-2">
+      <SelloSeguridad />
+
+      <section aria-label="Resumen de bandeja" className="mt-5 mb-5 flex flex-wrap gap-2">
         <ChipResumen valor={pendientes} etiqueta="Pendientes" />
         <ChipResumen valor={altasPendientes} etiqueta="Alta urgencia" />
         <ChipResumen valor={aprobadas} etiqueta="Aprobadas" />
@@ -135,6 +138,34 @@ function ChipResumen({ valor, etiqueta }: { valor: number; etiqueta: string }) {
         {etiqueta}
       </span>
     </div>
+  );
+}
+
+// Tira de garantías: signifier visible de las defensas activas del sistema.
+const GARANTIAS_SEGURIDAD = [
+  'Escudo anti prompt-injection',
+  'Minimización PII (Ley 21.719)',
+  'Rate-limit API',
+  'Trazabilidad human-in-the-loop',
+] as const;
+
+function SelloSeguridad() {
+  return (
+    <p
+      aria-label="Garantías de seguridad activas"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-2"
+    >
+      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-stone-900">
+        <ShieldCheck aria-hidden="true" className="size-3.5" />
+        Seguridad activa
+      </span>
+      <span aria-hidden="true" className="hidden text-stone-300 sm:inline">
+        ·
+      </span>
+      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-stone-500">
+        {GARANTIAS_SEGURIDAD.join(' · ')}
+      </span>
+    </p>
   );
 }
 

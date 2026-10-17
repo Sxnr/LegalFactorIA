@@ -34,6 +34,9 @@ function aSolicitud(datos: BloqueFrontend): Solicitud {
       typeof (bloque.borradorResolucion ?? datos.borrador_resolucion) === 'string'
         ? (bloque.borradorResolucion ?? datos.borrador_resolucion) as string
         : undefined,
+    piiProtegida: Array.isArray(bloque.piiProtegida ?? datos.pii_protegida)
+      ? (bloque.piiProtegida ?? datos.pii_protegida) as string[]
+      : undefined,
   };
 }
 

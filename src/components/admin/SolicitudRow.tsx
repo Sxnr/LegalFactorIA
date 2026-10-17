@@ -48,6 +48,14 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
           ) : (
             <span className="text-xs text-stone-400">Sin identificar</span>
           )}
+          {solicitud.piiProtegida && solicitud.piiProtegida.length > 0 && (
+            <span
+              title="Tipos de PII enmascarados antes de enviar el texto al LLM (minimización, Ley 21.719)"
+              className="mt-1 block font-mono text-[10px] uppercase tracking-wide text-stone-400"
+            >
+              PII protegida: {solicitud.piiProtegida.join(' · ')}
+            </span>
+          )}
         </TableCell>
 
         <TableCell className="align-top">
