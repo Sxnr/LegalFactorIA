@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Path, status
+from fastapi import FastAPI, HTTPException, Path, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import arco_service
@@ -51,6 +51,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Cabeceras de seguridad básicas para toda respuesta de la API.
+_CABECERAS_SEGURIDAD = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+@app.middleware("http")
+async def cabeceras_seguridad(request: Request, call_next):
+    """Higiene de cabeceras: sin MIME sniffing, sin framing, sin rastreo."""
+    respuesta = await call_next(request)
+    for clave, valor in _CABECERAS_SEGURIDAD.items():
+        respuesta.headers.setdefault(clave, valor)
+    if request.url.path.startswith("/api/"):
+        # Endpoints JSON: nada debe embeber ni ejecutar estas respuestas.
+        # (Solo /api/* para no romper Swagger UI en /docs.)
+        respuesta.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
+    return respuesta
 
 
 @app.post(

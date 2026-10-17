@@ -48,7 +48,19 @@ class AnalisisIA(BaseModel):
         )
     )
     urgencia: Urgencia = Field(
-        description="Prioridad de tramitación: Alta, Media o Baja."
+        description="Prioridad de tramitación: Alta, Media o Baja.",
+    )
+    justificacion_urgencia: str = Field(
+        min_length=20,
+        max_length=300,
+        description=(
+            "Explicabilidad de la prioridad: UNA sola frase clara que diga POR QUÉ "
+            "la solicitud es Alta, Media o Baja. Debe mencionar el plazo legal "
+            "aplicable (2 días hábiles para acceso/rectificación/oposición, "
+            "10 días hábiles para portabilidad y plazo general) y la exposición a "
+            "riesgo o multas de la Ley 21.719 (infracciones leves hasta 5.000 UF, "
+            "graves hasta 10.000 UF)."
+        ),
     )
     resumen_ia: str = Field(
         min_length=20,
@@ -75,6 +87,7 @@ class VistaFrontend(BaseModel):
     textoLibre: str
     tipoDerecho: str
     urgencia: str
+    justificacionUrgencia: str
     resumen: str
     estado: str
     createdAt: str
@@ -88,6 +101,7 @@ class RespuestaAnalisis(BaseModel):
     texto_ciudadano: TextoCiudadano
     tipo_derecho: TipoDerecho
     urgencia: Urgencia
+    justificacion_urgencia: str
     resumen_ia: str
     borrador_resolucion: str
     estado: str = ESTADO_HUMANO
@@ -96,7 +110,11 @@ class RespuestaAnalisis(BaseModel):
 
 
 class AnalizarRequest(BaseModel):
-    """Cuerpo del POST /api/analizar-arco."""
+    """Cuerpo del POST /api/analizar-arco.
+
+    Límites duros de entrada: 10 a 4000 caracteres (via `TextoCiudadano`),
+    aplicados por Pydantic antes de tocar el LLM.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -159,6 +177,7 @@ def construir_respuesta(
         textoLibre=texto,
         tipoDerecho=_MAPEO_TIPO_FRONTEND[analisis.tipo_derecho.value],
         urgencia=_MAPEO_URGENCIA_FRONTEND[analisis.urgencia.value],
+        justificacionUrgencia=analisis.justificacion_urgencia,
         resumen=analisis.resumen_ia,
         estado=EstadoSolicitud.PENDIENTE.value,
         createdAt=fecha,
@@ -169,6 +188,7 @@ def construir_respuesta(
         texto_ciudadano=texto,
         tipo_derecho=analisis.tipo_derecho,
         urgencia=analisis.urgencia,
+        justificacion_urgencia=analisis.justificacion_urgencia,
         resumen_ia=analisis.resumen_ia,
         borrador_resolucion=analisis.borrador_resolucion,
         estado=ESTADO_HUMANO,

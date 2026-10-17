@@ -59,6 +59,7 @@ def _mostrar(numero: int, texto: str, r: RespuestaAnalisis) -> None:
         f"tipo_derecho : {_c(r.tipo_derecho.value, 'negrita', 'magenta')}"
     ))
     print(_párrafo(f"urgencia     : {_c(r.urgencia.value, 'negrita', color_urgencia)}"))
+    print(_párrafo(f"por qué      : {r.justificacion_urgencia}"))
     print(_párrafo(f"estado       : {_c(r.estado, 'negrita', 'amarillo')}"))
     print(_c("\n  Resumen IA:", "negrita"))
     print(_párrafo(r.resumen_ia))
@@ -70,6 +71,7 @@ def _mostrar(numero: int, texto: str, r: RespuestaAnalisis) -> None:
         f"urgencia={r.frontend.urgencia}, "
         f"estado={r.frontend.estado}"
     ))
+    print(_párrafo(f"justificacionUrgencia={r.frontend.justificacionUrgencia}"))
 
 
 # La cuota free tier de Gemini admite ~5 req/min por modelo: se espacian las
