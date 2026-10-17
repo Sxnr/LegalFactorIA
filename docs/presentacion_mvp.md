@@ -364,12 +364,12 @@ entre 4:30 y 5:00.
 
 ## Del texto libre al "Aprobado" en un clic
 
-<!-- Pega aquí tus capturas reales, una por celda:
-     ![Formulario](assets/demo-01.png) | ![Bandeja](assets/demo-02.png) | ![Aprobación](assets/demo-03.png) -->
+<!-- Capturas reales (1440×900) en docs/capturas/, capturadas con Playwright
+     desde la app viva (frontend :5173 + backend :8000). -->
 
 | **01 · FORMULARIO** | **02 · BANDEJA DE ENTRADA** | **03 · ACCIÓN DE APROBACIÓN** |
 |:--|:--|:--|
-| **[ CAPTURA 01 ]** · ▶ demo en vivo | **[ CAPTURA 02 ]** · ▶ demo en vivo | **[ CAPTURA 03 ]** · ▶ demo en vivo |
+| ![Formulario ARCO+ con texto cargado](capturas/captura-01-formulario.png) · ▶ demo en vivo | ![Bandeja con SOL-002 expandido](capturas/captura-02-bandeja.png) · ▶ demo en vivo | ![SOL-001 aprobada · 01 Aprobadas](capturas/captura-03-aprobado.png) · ▶ demo en vivo |
 | `/` · texto libre · cero fricción | `/admin` · badge + resumen + borrador | Pendiente → Aprobado · 1 clic |
 
 <p class="tira">JSON sintético · 3 casos precargados de la demo</p>
