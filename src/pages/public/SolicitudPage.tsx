@@ -1,0 +1,224 @@
+// Ventanilla pública: formulario de ingreso de solicitudes bajo la Ley 21.719.
+// Un solo campo de texto (cero fricción) y un acuse de recibo sellado como
+// feedback final. El borrador de la IA NO se muestra: la IA nunca le responde
+// al ciudadano (human-in-the-loop, README §1).
+
+import { useState, type FormEvent } from 'react';
+import { LoaderCircle, Lock, Send } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
+import { AcuseRecibo } from '@/components/public/AcuseRecibo';
+import { DerechoBadge } from '@/components/shared/DerechoBadge';
+import { analizarSolicitud } from '@/lib/api';
+import type { Solicitud, TipoDerecho } from '@/lib/types';
+
+const MINIMO_CARACTERES = 10;
+
+const DERECHOS: TipoDerecho[] = [
+  'acceso',
+  'rectificacion',
+  'cancelacion',
+  'oposicion',
+  'portabilidad',
+];
+
+export default function SolicitudPage() {
+  const [texto, setTexto] = useState('');
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resultado, setResultado] = useState<Solicitud | null>(null);
+
+  async function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    const limpio = texto.trim();
+    if (limpio.length < MINIMO_CARACTERES || cargando) return;
+    setCargando(true);
+    setError(null);
+    setResultado(null);
+    try {
+      setResultado(await analizarSolicitud(limpio));
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : 'Error inesperado.');
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  function reiniciar() {
+    setResultado(null);
+    setTexto('');
+    setError(null);
+  }
+
+  const faltantes = Math.max(0, MINIMO_CARACTERES - texto.trim().length);
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+      <header className="mb-5">
+        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-stone-500">
+          Formulario de ingreso
+        </p>
+        <h1 className="font-heading text-2xl font-semibold text-stone-900">
+          Solicitud ARCO+
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-stone-600">
+          Ejerce tus derechos de Acceso, Rectificación, Cancelación, Oposición o
+          Portabilidad bajo la Ley 21.719. Describe tu caso con tus palabras: el
+          equipo jurídico revisa cada solicitud de forma personalizada.
+        </p>
+      </header>
+
+      <ul
+        aria-label="Derechos ARCO+ disponibles"
+        className="mb-6 flex flex-wrap gap-1.5"
+      >
+        {DERECHOS.map((derecho) => (
+          <li key={derecho}>
+            <DerechoBadge tipo={derecho} />
+          </li>
+        ))}
+      </ul>
+
+      {resultado ? (
+        <section className="space-y-4">
+          <AcuseRecibo solicitud={resultado} />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={reiniciar}
+            className="border-stone-300 bg-white text-stone-700 hover:bg-stone-100 hover:text-stone-900"
+          >
+            Registrar otra solicitud
+          </Button>
+        </section>
+      ) : (
+        <Card className="border border-stone-300 bg-white shadow-sm">
+          <CardHeader className="border-b border-stone-300">
+            <CardTitle className="text-base text-stone-900">
+              Describa su solicitud
+            </CardTitle>
+            <CardDescription className="text-stone-500">
+              Un solo campo, sin formularios extensos. Todo lo demás lo resuelve
+              el equipo jurídico.
+            </CardDescription>
+            <CardAction>
+              <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                Form. ARCO+ / N.° al registrar
+              </span>
+            </CardAction>
+          </CardHeader>
+
+          <CardContent>
+            <form onSubmit={enviar} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="reclamo" className="text-stone-800">
+                  ¿Qué necesita?{' '}
+                  <span aria-hidden="true" className="text-stone-400">
+                    *
+                  </span>
+                </Label>
+                <Textarea
+                  id="reclamo"
+                  value={texto}
+                  onChange={(evento) => setTexto(evento.target.value)}
+                  placeholder="Ej: Quiero saber qué datos personales tiene de mí mi banco y con quién los comparte."
+                  disabled={cargando}
+                  required
+                  minLength={MINIMO_CARACTERES}
+                  maxLength={4000}
+                  aria-describedby="reclamo-ayuda"
+                  className="min-h-40 border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus-visible:border-stone-900 focus-visible:ring-stone-900/20"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div id="reclamo-ayuda" className="max-w-sm space-y-1 text-xs text-stone-500">
+                    <p>
+                      Descríbalo con sus palabras. No necesita adjuntar documentos
+                      en este paso.
+                    </p>
+                    <p className="flex items-start gap-1.5 text-stone-400">
+                      <Lock aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+                      <span>
+                        Sus RUT, correos y teléfonos se minimizan automáticamente
+                        antes del análisis IA. Demo con datos 100 % sintéticos.
+                      </span>
+                    </p>
+                  </div>
+                  <p
+                    aria-live="polite"
+                    className="font-mono text-[11px] text-stone-500"
+                  >
+                    {faltantes > 0
+                      ? `+${faltantes} para el mínimo`
+                      : `${texto.trim().length} caracteres`}
+                  </p>
+                </div>
+              </div>
+
+              <Separator className="bg-stone-200" />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="max-w-xs text-xs text-stone-500">
+                  Un Oficial de Cumplimiento revisa cada caso. La IA no responde
+                  por la empresa.
+                </p>
+                <Button
+                  type="submit"
+                  disabled={cargando || faltantes > 0}
+                  aria-busy={cargando}
+                  className="bg-stone-900 text-stone-50 hover:bg-stone-800"
+                >
+                  {cargando ? (
+                    <>
+                      <LoaderCircle aria-hidden="true" className="animate-spin" />
+                      Registrando…
+                    </>
+                  ) : (
+                    <>
+                      Presentar solicitud
+                      <Send aria-hidden="true" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {cargando && !resultado && (
+        <p
+          role="status"
+          className="mt-4 flex items-center gap-2 text-sm text-stone-600"
+        >
+          <span
+            aria-hidden="true"
+            className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
+          />
+          Clasificando tu solicitud bajo la Ley 21.719…
+        </p>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 rounded-2xl border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          <span className="font-semibold">
+            No fue posible registrar la solicitud.
+          </span>{' '}
+          {error}
+        </div>
+      )}
+    </main>
+  );
+}

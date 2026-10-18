@@ -1,61 +1,240 @@
-# LegalFactorIA — MVP Gestión de Solicitudes ARCO+ (Ley 21.719)
+# LegalFactorIA
 
-> **Nota para Agentes de IA / Asistentes de Código:** Este documento contiene las directrices arquitectónicas, de negocio y de diseño (UI/UX) del proyecto. Lee y respeta estrictamente estas reglas antes de proponer, modificar o generar cualquier fragmento de código.
+**Triage de solicitudes ARCO+ con IA y firma humana — Ley N.° 21.719 de Protección de Datos Personales (Chile).**
 
----
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](backend/requirements.txt)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.143-009688?logo=fastapi&logoColor=white)](backend/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](src/)
+[![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)](src/)
+[![Gemini](https://img.shields.io/badge/LLM-Gemini-4285F4?logo=google&logoColor=white)](backend/arco_service.py)
+[![Ley 21.719](https://img.shields.io/badge/Ley-21.719-7f1d1d)](https://www.bcn.cl/leychile/)
 
-## 1. Propósito del MVP (Contexto de Negocio)
-Validar si las empresas medianas en Chile logran gestionar solicitudes de derechos **ARCO+ (Acceso, Rectificación, Cancelación, Oposición y Portabilidad)** bajo la nueva **Ley 21.719** de Protección de Datos Personales a tiempo, mediante un clasificador automatizado con Inteligencia Artificial.
-
-* **Resultado esperado:** Reducir el tiempo de triaje legal de **20 minutos a 5 segundos** por caso.
-* **Principio operativo central ("Humano en el Loop"):** La IA **nunca** responde directamente al ciudadano. La IA clasifica el derecho, evalúa la urgencia, resume el caso y redacta un borrador de resolución. El Oficial de Cumplimiento humano revisa el triaje en su panel y aprueba la resolución con un clic.
-* **Filosofía de construcción:** *Lean Startup / Cupcake MVP*. Construimos exclusivamente lo mínimo necesario para validar la hipótesis de negocio sin sobreingeniería (sin sistemas de login complejos, sin filtros avanzados innecesarios en esta etapa).
-
----
-
-## 2. Stack Tecnológico y Arquitectura
-* **Frontend:** React 18 + Vite + TypeScript.
-* **Estilos y UI:** Tailwind CSS + **shadcn/ui** (primitivas de Radix UI, preset `Rhea` / `Zinc`).
-* **Enrutamiento:** `react-router-dom` con dos flujos principales:
-  * `/` (`SolicitudPage.tsx`): Portal público ciudadano de cero fricción (formulario de texto libre).
-  * `/admin` (`DashboardPage.tsx`): Panel de control administrativo para el Oficial de Cumplimiento.
-* **Backend (Rama de Integración):** Python con FastAPI + SQLite + Integración LLM.
-* **Alias de importación:** Configurado con `@/` apuntando directamente a `./src/`.
+> **MVP en operación.** Portal ciudadano en `/` · Panel del Oficial de Cumplimiento en `/admin` · la IA **nunca** responde al ciudadano: clasifica, resume y redacta; una persona aprueba con un clic.
 
 ---
 
-## 3. Directrices de Diseño y Experiencia de Usuario (UI/UX)
+## 1. Problema: la Ley 21.719 pone relojes y multas
 
-### Estética Visual ("Color Mundo")
-* **Concepto:** *"Papel de expediente, tinta oscura, sello de oficina, archivo legal, luz de sala de lectura"*.
-* **Lo que rechazamos explícitamente:** Prohibido generar diseños con aspecto de "dashboard SaaS morado genérico", gradientes neón o tarjetas sobrecargadas de sombras innecesarias. Priorizamos la sobriedad, el alto contraste, bordes sutiles (`border-zinc-800`) y tipografías limpias/monoespaciadas para folios y RUTs.
+Las empresas en Chile deben atender los derechos ARCO+ de los titulares (Acceso, Rectificación, Cancelación, Oposición y Portabilidad) bajo la **Ley N.° 21.719**:
 
-### Principios de Don Norman (*The Design of Everyday Things*)
-Todo componente generado debe respetar estos tres pilares:
-1. **Affordances (Permisividades):** Las acciones primarias deben ser evidentes. En cada fila de la tabla administrativa, el botón `"Aprobar Resolución"` es el protagonista interactivo.
-2. **Signifiers (Significantes Visuales):** El Oficial de Cumplimiento no debe leer el reclamo completo para saber qué es crítico. Usamos etiquetas (`Badge`) con codificación semántica estricta para la urgencia:
-   * 🔴 **Alta:** Tonos rojos/carmesí oscuros con texto claro.
-   * 🟡 **Media:** Tonos ámbar/amarillos sutiles.
-   * 🟢 **Baja:** Tonos esmeralda/verdes o grises neutros.
-3. **Feedback (Retroalimentación):** Toda acción humana debe devolver una respuesta visual inmediata. Al hacer clic en `"Aprobar Resolución"`, el estado del caso debe cambiar visualmente a `"Aprobado"`, el botón debe deshabilitarse o transformarse en un indicador de éxito, y la fila debe reflejar que ya fue gestionada.
+| Hecho | Impacto |
+|:--|:--|
+| **Plazos fatales** | Acceso, rectificación y oposición: **2 días hábiles**. Plazo general y portabilidad: **10 días hábiles**. Excederlos es una infracción. |
+| **Multas** | Infracciones **leves hasta 5.000 UF** y **graves hasta 10.000 UF** (valores UF, no pesos). |
+| **Triaje manual** | Un abogado dedica **~20 minutos por reclamo** solo a leer, validar, analizar y redactar. |
+| **Escala** | 30 reclamos/mes × 20 min = **10 horas-hombre/mes** de tiempo legal caro, con riesgo de perder plazos en picos de demanda. |
+
+**Costo de oportunidad:** cada hora de un abogado gastada en leer y copiar textos es una hora no dedicada a resolver casos de fondo; y un solo plazo vencido puede costar más que un año completo de este herramienta.
 
 ---
 
-## 4. Contrato de Datos y Casos Sintéticos
-Para efectos de validación y demostración técnica, el Frontend consume datos estructurados (ya sea desde `src/lib/mockData.ts` o vía API REST desde FastAPI).
+## 2. Solución y propuesta de valor
 
-### Regla de Jerarquía Visual en la Tabla (`SolicitudTable.tsx`)
-El reclamo original del ciudadano (`textoLibre` / `mensaje_original`) suele ser caótico y emocional; **no debe ser el elemento principal de lectura en la tabla**. Los protagonistas visuales de cada fila deben ser:
-1. **Identificación:** Nombre del ciudadano y RUT formateado.
-2. **Clasificación Legal:** Tipo de derecho ARCO+ (`ACCESO`, `RECTIFICACIÓN`, `CANCELACIÓN`, `OPOSICIÓN`, `PORTABILIDAD`).
-3. **Nivel de Urgencia:** `Alta` | `Media` | `Baja`.
-4. **Triaje IA:** El `resumen_ia` conciso y el `borrador_resolucion` propuesto.
-5. **Estado y Acción:** Botón de aprobación humana (`Pendiente de aprobación` $\rightarrow$ `Aprobado`).
+LegalFactorIA convierte el texto libre de un ciudadano en un expediente listo para decidir:
+
+```
+ciudadano escribe 20 min de trabajo  →  IA en 5 s (clase, urgencia, resumen, borrador)
+                                                    →  Oficial aprueba en 1 clic
+```
+
+* **De 20 minutos a 5 segundos** de triaje por caso (ver §3).
+* **Explicable:** cada urgencia llega con `justificacionUrgencia` — *por qué* es Alta/Media/Baja, con plazo legal y exposición en UF.
+* **Cero fricción ciudadana:** un solo campo de texto, sin formularios extensos ni login.
+* **Humano en el loop:** toda respuesta de la IA nace con `estado: "Pendiente de aprobación humana"`; la IA nunca le responde al ciudadano.
 
 ---
 
-## 5. Reglas de Generación de Código para la IA
-1. **Usa siempre `@/` para las importaciones** internas (ej. `import { Button } from "@/components/ui/button"`).
-2. **Tipado estricto:** No uses `any` en TypeScript. Respeta las interfaces definidas en `src/lib/types.ts`.
-3. **Reutiliza componentes de `src/components/ui/`:** Antes de crear un botón, tabla o etiqueta con HTML puro, verifica y utiliza los componentes de `shadcn/ui` ya instalados en el proyecto.
-4. **Código limpio y modular:** Mantén la lógica de presentación clara y fácil de explicar bajo el método Feynman.
+## 3. Caso de negocio · Métrica Norte
+
+**Métrica Norte: de 20 minutos manuales a 5 segundos con IA + aprobación humana.**
+
+Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
+
+| Paso del triaje manual | Tiempo |
+|:--|--:|
+| Lectura y comprensión del reclamo | 3 min |
+| Validación de identidad, canales y datos aportados | 5 min |
+| Análisis legal (derecho, plazo y urgencia) | 5 min |
+| Redacción del borrador de resolución | 7 min |
+| **Total manual** | **20 min** |
+
+| Con LegalFactorIA | |
+|:--|--:|
+| Clasificación + urgencia + resumen + borrador (Gemini) | **~5 s** |
+| Revisión y aprobación de la persona (1 clic) | ~30 s |
+| **Tiempo ahorrado por caso** | **≈ 19,9 min** |
+
+**Caso de negocio (banco de 30 reclamos/mes):**
+
+* **Ahorro:** 30 × 20 min = **10 horas-hombre/mes** de tiempo legal (≈ 120 h/año) redirigidas a casos de fondo.
+* **El panel lo muestra en vivo:** la tarjeta *"Impacto de negocio · Métrica Norte"* en `/admin` calcula `casos × 20 min`, las horas-hombre ahorradas y el riesgo normativo prevenido (5.000–10.000 UF).
+* **Protección de ingresos:** un plazo vencido no documentado escala a sanción; el triaje confiable y documentado es la mitigación.
+
+---
+
+## 4. Demo en vivo
+
+| 01 · Formulario | 02 · Bandeja | 03 · Aprobación |
+|:--|:--|:--|
+| ![Formulario ARCO+ con texto cargado](docs/capturas/captura-01-formulario.png) | ![Bandeja con detalle expandido](docs/capturas/captura-02-bandeja.png) | ![SOL-001 aprobada, 01 aprobadas](docs/capturas/captura-03-aprobado.png) |
+| `/` · texto libre · cero fricción | `/admin` · badges + justificación + borrador | Pendiente → Aprobado · 1 clic |
+
+La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacion_mvp.md) (Marp) con su export en [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf).
+
+---
+
+## 5. Arquitectura técnica
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  Frontend — React 19 + Vite + TypeScript + Tailwind 4 + shadcn/ui    │
+│  http://localhost:5173                                               │
+│    /        SolicitudPage.tsx   portal ciudadano (texto libre)       │
+│    /admin   DashboardPage.tsx   panel del Oficial de Cumplimiento    │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │ REST/JSON (CORS acotado a localhost)
+┌──────────────────────────────▼───────────────────────────────────────┐
+│  Backend — FastAPI + Pydantic V2 (Puerto 8000)                       │
+│    main.py        endpoints, CORS, cabeceras de seguridad            │
+│    schemas.py     contratos: AnalisisIA, RespuestaAnalisis,          │
+│                   VistaFrontend (camelCase para React)               │
+│    arco_service.py  prompt legal + defensa anti-inyección +          │
+│                     almacén en memoria con 3 casos semilla           │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │ google-genai (salida estructurada JSON)
+┌──────────────────────────────▼───────────────────────────────────────┐
+│  Gemini (GOOGLE_GENAI_MODEL, por defecto gemini-3.8-flash)           │
+│  Entrada delimitada en <reclamo_ciudadano> · salida validada         │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+* **Datos 100 % sintéticos:** los 3 expedientes semilla y todo texto procesado son ficticios; no se ingesta ni persiste información personal real (el almacén es en memoria y se reinicia con el backend).
+* **Contrato único:** el backend expone `frontend.justificacionUrgencia`, `frontend.resumen`, etc., y `src/lib/types.ts` es la fuente de verdad en el cliente.
+* **Fallback sin backend:** si la API está apagada, el panel carga `src/lib/mockData.ts` y avisa `"Backend no disponible"` — nunca pantalla en blanco.
+
+---
+
+## 6. Seguridad
+
+> Modelo de amenazas, mapeo OWASP Top 10 for LLM y cumplimiento Ley 21.719 en
+> [`SECURITY.md`](SECURITY.md). Checklist de IA responsable y plan a 90 días en
+> [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md).
+
+* **Defensa anti prompt-injection (3 capas):**
+  1. *Aislamiento:* el texto del ciudadano viaja dentro de etiquetas `<reclamo_ciudadano>` declaradas en el system prompt como **dato no confiable**; el modelo tiene instrucciones explícitas de no obedecer órdenes incrustadas.
+  2. *Sanitización y límites:* caracteres de control eliminados y recorte duro a 4.000 caracteres; Pydantic valida `10–4000` caracteres en `POST /api/analizar-arco` antes de tocar el LLM (el formulario también expone `maxLength={4000}`).
+  3. *Validación de salida:* `_verificar_salida_llm()` inspecciona los campos libres de la respuesta; si detecta señales de obediencia a la inyección, reintenta una vez con una nota de seguridad y, si persiste, **rechaza la respuesta con error** en lugar de guardarla.
+* **Minimización de PII (Ley 21.719):** `sanitizar_pii()` enmascara RUT, correos y móviles chilenos (`[RUT_PROTEGIDO]` / `[EMAIL_PROTEGIDO]` / `[FONO_PROTEGIDO]`) **antes** de enviar el texto a Gemini; la respuesta expone `pii_protegida` para que el panel muestre qué se protegió. El texto original solo queda en el almacén en memoria de la empresa.
+* **Rate limit anti-abuso:** `POST /api/analizar-arco` admite 10 peticiones por IP cada 60 s; al exceder responde `HTTP 429` con `Retry-After` (protege la cuota del LLM y el portal público).
+* **Validación Pydantic V2 en todo el ciclo:** esquema de salida estricto del LLM (`response_schema`), enums para `tipo_derecho`/`urgencia`/`estado` y longitud máxima en cada campo libre.
+* **Cabeceras de seguridad HTTP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (solo bajo `/api/*` para no afectar `/docs`).
+* **CORS acotado:** solo `localhost/127.0.0.1` en puertos de desarrollo.
+* **Secretos:** la API key vive solo en `backend/.env` (git-ignored); [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
+* **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`.
+* **Tests de seguridad automatizados:** `python -m unittest test_security_and_api -v` (22 tests, sin LLM real) fuerza PII, inyección, HITL, cabeceras y 429 en cada corrida.
+
+---
+
+## 7. Instalación y ejecución (paso a paso)
+
+**Requisitos:** Python 3.10+ · Node.js 18+ · una clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey).
+
+### 7.1 Backend — FastAPI en el puerto 8000
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env               # y pega tu GOOGLE_API_KEY en el archivo
+uvicorn main:app --reload --port 8000
+```
+
+Verificado en: `http://localhost:8000/docs` · al arrancar precarga los 3 casos semilla.
+
+### 7.2 Frontend — React + Vite en el puerto 5173
+
+```bash
+# (desde la raíz del repositorio, en otra terminal)
+npm install
+npm run dev
+```
+
+Abre `http://localhost:5173` (portal ciudadano) y `http://localhost:5173/admin` (panel).
+
+> La API base por defecto es `http://localhost:8000`; se puede cambiar con la variable `VITE_API_URL`.
+
+### 7.3 Script de demostración (mentoria)
+
+```bash
+cd backend
+source .venv/bin/activate
+python demo_mentoria.py
+```
+
+Envía los 3 reclamos sintéticos al LLM y muestra la clasificación validada con Pydantic, incluida la `justificacion_urgencia` y el borrador pendiente de aprobación humana. Respeta la cuota *free tier* de Gemini (≈5 req/min: separa los casos 13 s y reintenta una vez tras 50 s).
+
+### 7.4 Verificación rápida
+
+```bash
+curl -s http://localhost:8000/health                            # {"estado":"ok",…}
+curl -s http://localhost:8000/api/solicitudes | head -c 300     # 3 expedientes semilla
+curl -s -X POST http://localhost:8000/api/analizar-arco \
+  -H 'Content-Type: application/json' \
+  -d '{"texto":"Quiero saber qué datos tiene de mí mi banco y con quién los comparte."}'
+npm run typecheck                                               # tipado estricto del frontend
+
+# Suite de seguridad (sin LLM real ni cuota): 22 tests
+cd backend && python -m unittest test_security_and_api -v
+```
+
+---
+
+## 8. API
+
+| Método | Ruta | Descripción |
+|:--|:--|:--|
+| `POST` | `/api/analizar-arco` | Clasifica un texto libre (`10–4000` car.) y crea el expediente con `estado: "Pendiente de aprobación humana"`. Rate limit: 10 req/IP cada 60 s → `429`. |
+| `GET` | `/api/solicitudes` | Lista los expedientes (semillas + creados), con el bloque `frontend` para React. |
+| `PATCH` | `/api/solicitudes/{id}/estado` | `{"estado": "pendiente" \| "aprobada" \| "rechazada"}` — acción humana en el loop. |
+| `GET` | `/health` | Healthcheck de infraestructura (`{"estado": "ok"}`). |
+| `GET` | `/docs` · `/openapi.json` | Documentación interactiva (Swagger) y esquema OpenAPI. |
+
+---
+
+## 9. Estructura del repositorio
+
+```
+├── src/                    # Frontend React 19 + TypeScript
+│   ├── pages/              #   SolicitudPage (ciudadano) · DashboardPage (oficial)
+│   ├── components/         #   admin/ · public/ · shared/ · ui/ (shadcn)
+│   └── lib/                #   types.ts (contrato) · api.ts · mockData.ts
+├── backend/                # Python FastAPI (única carpeta con Python)
+│   ├── main.py             #   endpoints · CORS · rate limit · cabeceras
+│   ├── schemas.py          #   Pydantic V2: AnalisisIA · VistaFrontend
+│   ├── arco_service.py     #   prompt legal · anti-inyección · PII · semillas
+│   ├── demo_mentoria.py    #   demo CLI para mentoría
+│   ├── test_security_and_api.py  # suite unittest (22 tests, sin LLM real)
+│   └── .env.example        #   plantilla de secretos (sin credenciales)
+├── docs/                   # presentación (Marp/md/pdf) + capturas + ESTANDAR_SOHO.md
+├── SECURITY.md             # modelo de amenazas, OWASP LLM, Ley 21.719
+├── AGENTS.md               # directrices de arquitectura, diseño y código
+└── README.md               # este documento
+```
+
+---
+
+## 10. Declaración de uso de IA y licencias
+
+### Uso de IA
+* El triaje (clasificación del derecho, asignación de urgencia con su justificación, resumen y borrador de resolución) lo genera **Google Gemini** vía `google-genai` con *salida estructurada JSON* forzada por Pydantic.
+* **La IA nunca responde al ciudadano.** Toda salida es un borrador con estado `Pendiente de aprobación humana` que requiere la aprobación explícita de una persona en `/admin`.
+* Los textos enviados al modelo son **100 % sintéticos** de demostración.
+
+### Licencias open source
+* **Este proyecto:** [MIT](LICENSE) — © 2026 Francisco Carrera, Joaquín Castillo y Equipo LegalFactorIA.
+* **Stack principal (todas permisivas):** FastAPI · Pydantic · Uvicorn (MIT) · google-genai (Apache-2.0) · React · Vite · Tailwind CSS · shadcn/ui · Radix UI · react-router-dom (MIT) · Lucide (ISC).
+* **Tipografías:** Inter y Cascadia Mono (SIL OFL) · Selawik (Apache-2.0, sustituto métrico de Segoe UI usado solo en la exportación de la presentación).
+
+> Los nombres de terceros y marcas (Ley N.° 21.719, Google Gemini) se usan solo con fines descriptivos.
