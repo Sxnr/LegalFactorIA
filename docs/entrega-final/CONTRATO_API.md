@@ -27,7 +27,7 @@ export interface EventoBitacora {
 
 // Campos nuevos del bloque frontend:
 resueltoEn?: string | null;          // firma humana; null si pendiente
-borradorOriginalIA?: string;         // borrador tal cual lo generó la IA (inmutable)
+borradorOriginalIA?: string | null;  // borrador tal cual lo generó la IA (inmutable); null en triaje manual
 editadoPorOficial?: boolean | null;  // null si pendiente
 plazo?: PlazoLegal;
 bitacora?: EventoBitacora[];         // orden cronológico
@@ -112,6 +112,8 @@ API key ausente, JSON inválido o salida rechazada por posible inyección). Resp
 | `justificacion_urgencia`, `resumen_ia`, `borrador_resolucion` | textos fijos que explican que no hubo triaje automático |
 | `motivo_triaje_manual` / `frontend.motivoTriajeManual` | tipo de error y código HTTP; nunca el mensaje del proveedor ni datos del ciudadano |
 | `pii_protegida` / `frontend.piiProtegida` | tipos de PII detectados en el texto |
+| `frontend.borradorOriginalIA` | `null`: no hubo borrador de la IA; para aprobar hay que redactar la resolución (§2) |
+| `frontend.bitacora` | `recibida` → `pii_enmascarada` (si aplica) → `triaje_manual` con el motivo |
 
 Los reintentos ante errores transitorios quedan en el log del backend, por ejemplo
 `[llm] intento 1/4 falló: ServerError HTTP 503 UNAVAILABLE; reintento en 5 s`.
