@@ -5,6 +5,7 @@ Solo procesa datos sintéticos.
 """
 
 import asyncio
+import logging
 import os
 import re
 
@@ -18,11 +19,16 @@ from schemas import (
     EstadoSolicitud,
     RespuestaAnalisis,
     construir_respuesta,
+    construir_respuesta_triaje_manual,
 )
 
 load_dotenv()
 
 MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.8-flash")
+
+# Fallas y reintentos del LLM: solo tipo de error y código HTTP, nunca la API
+# key, el texto del ciudadano ni el mensaje del proveedor.
+logger = logging.getLogger("legalfactoria.llm")
 
 SYSTEM_PROMPT = """\
 Eres un asistente legal chileno especializado en la Ley 19.628 sobre Protección de \
@@ -122,7 +128,35 @@ class APIKeyNoDisponibleError(RuntimeError):
 
 
 class ErrorLLM(RuntimeError):
-    """El modelo no devolvió una respuesta válida."""
+    """El modelo no devolvió una respuesta válida.
+
+    `motivo` resume la falla para logs y para el Oficial (tipo de error y
+    código HTTP), sin el mensaje del proveedor ni el texto del ciudadano.
+    """
+
+    def __init__(self, mensaje: str, motivo: str = "error del modelo") -> None:
+        super().__init__(mensaje)
+        self.motivo = motivo
+
+
+def describir_error(exc: BaseException) -> str:
+    """Describe una falla del LLM sin datos sensibles: tipo + código HTTP.
+
+    Nunca usa `str(exc)`: el mensaje de Google puede repetir partes de la
+    petición. Ej.: "ServerError HTTP 503 UNAVAILABLE".
+    """
+    if isinstance(exc, ErrorLLM):
+        return exc.motivo
+    if isinstance(exc, APIKeyNoDisponibleError):
+        return "API key de Gemini no configurada"
+    partes = [type(exc).__name__]
+    codigo = getattr(exc, "code", None)
+    if isinstance(codigo, int):
+        partes.append(f"HTTP {codigo}")
+    estado = getattr(exc, "status", None)
+    if isinstance(estado, str) and re.fullmatch(r"[A-Z_]{1,40}", estado):
+        partes.append(estado)
+    return " ".join(partes)
 
 
 def _obtener_api_key() -> str:
@@ -255,7 +289,8 @@ def _verificar_salida_llm(analisis: AnalisisIA) -> None:
             if marca in en_minusculas:
                 raise ErrorLLM(
                     f"El modelo {MODELO} devolvió {nombre!r} con contenido "
-                    "sospechoso de inyección de prompt; se rechaza la respuesta."
+                    "sospechoso de inyección de prompt; se rechaza la respuesta.",
+                    motivo=f"salida rechazada por posible inyección en {nombre}",
                 )
 
 
@@ -287,12 +322,23 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
         except APIKeyNoDisponibleError:
             raise
         except Exception as exc:  # noqa: BLE001 - se traduce a error controlado arriba
+            motivo = describir_error(exc)
             ultimo = intento == _MAX_INTENTOS - 1
             if ultimo or not _es_error_transitorio(exc):
+                logger.warning(
+                    "[llm] intento %d/%d falló: %s; sin más reintentos",
+                    intento + 1, _MAX_INTENTOS, motivo,
+                )
                 raise ErrorLLM(
-                    f"El modelo {MODELO} no respondió correctamente: {exc}"
+                    f"El modelo {MODELO} no respondió correctamente ({motivo}).",
+                    motivo=motivo,
                 ) from exc
-            await asyncio.sleep(_ESPERAS_SEGUNDOS[intento])
+            espera = _ESPERAS_SEGUNDOS[intento]
+            logger.warning(
+                "[llm] intento %d/%d falló: %s; reintento en %.0f s",
+                intento + 1, _MAX_INTENTOS, motivo, espera,
+            )
+            await asyncio.sleep(espera)
             continue
 
         analisis: AnalisisIA | None = getattr(respuesta, "parsed", None)
@@ -300,18 +346,24 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
             try:
                 _verificar_salida_llm(analisis)
                 return analisis, pii_protegida
-            except ErrorLLM:
+            except ErrorLLM as exc:
                 rechazos_inyeccion += 1
                 if rechazos_inyeccion >= _MAX_RECHAZOS_INYECCION:
+                    logger.warning("[llm] %s; sin más reintentos", exc.motivo)
                     raise
+                logger.warning("[llm] %s; reintento con nota de seguridad", exc.motivo)
                 contenido = contenido_base + _NOTA_SEGURIDAD
                 await asyncio.sleep(2.0)
                 continue
         raise ErrorLLM(
-            f"El modelo {MODELO} no devolvió un JSON válido para AnalisisIA."
+            f"El modelo {MODELO} no devolvió un JSON válido para AnalisisIA.",
+            motivo="respuesta sin JSON válido para el esquema",
         )
 
-    raise ErrorLLM(f"El modelo {MODELO} no respondió tras {_MAX_INTENTOS} intentos.")
+    raise ErrorLLM(
+        f"El modelo {MODELO} no respondió tras {_MAX_INTENTOS} intentos.",
+        motivo=f"sin respuesta tras {_MAX_INTENTOS} intentos",
+    )
 
 
 class AlmacenSolicitudes:
@@ -339,6 +391,23 @@ class AlmacenSolicitudes:
             texto=texto,
             analisis=analisis,
             pii_protegida=pii_protegida or [],
+        )
+        self._solicitudes.append(respuesta)
+        return respuesta
+
+    def agregar_triaje_manual(self, texto: str, motivo: str) -> RespuestaAnalisis:
+        """Registra una solicitud cuyo triaje IA falló: ninguna se pierde.
+
+        Entra `pendiente`, con prioridad Alta por precaución y sin clasificar,
+        para que el Oficial haga el triaje. `motivo` no lleva datos sensibles.
+        """
+        self._contador += 1
+        _, pii_protegida = _preparar_para_llm(texto)
+        respuesta = construir_respuesta_triaje_manual(
+            id_solicitud=f"SOL-{self._contador:03d}",
+            texto=texto,
+            motivo=motivo,
+            pii_protegida=pii_protegida,
         )
         self._solicitudes.append(respuesta)
         return respuesta

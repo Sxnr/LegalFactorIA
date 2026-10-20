@@ -20,6 +20,7 @@ Ejecución (desde backend/):
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import warnings
 from unittest import TestCase
@@ -32,15 +33,21 @@ warnings.filterwarnings(
 )
 
 from fastapi.testclient import TestClient  # noqa: E402
+from google.genai import errors  # noqa: E402
 
 import arco_service  # noqa: E402
 import main  # noqa: E402
 from arco_service import (  # noqa: E402
     AlmacenSolicitudes,
+    APIKeyNoDisponibleError,
     ErrorLLM,
     sanitizar_pii,
 )
 from schemas import AnalisisIA  # noqa: E402
+
+# Los avisos del LLM se verifican con assertLogs; fuera de eso, no ensucian la salida.
+logging.getLogger("legalfactoria").addHandler(logging.NullHandler())
+logging.getLogger("legalfactoria").propagate = False
 
 
 def analisis_fake(**campos) -> AnalisisIA:
@@ -92,6 +99,34 @@ class _ClienteFake:
         self.aio = _AioFake(_ModelosFake(analisis, registrar))
 
 
+class _ModelosConFallas:
+    """Doble del LLM que responde en secuencia: excepciones o análisis válidos."""
+
+    def __init__(self, resultados: list, registrar: list[dict]) -> None:
+        self._resultados = list(resultados)
+        self._registrar = registrar
+
+    async def generate_content(self, *, model, contents, config):
+        self._registrar.append({"model": model, "contents": contents})
+        resultado = self._resultados.pop(0)
+        if isinstance(resultado, BaseException):
+            raise resultado
+        return _RespuestaFake(resultado)
+
+
+_CLAVE_FALSA = "AIzaClaveFalsaDePrueba123"
+_TEXTO_CIUDADANO = (
+    "Quiero saber qué datos personales tiene de mí la tienda ficticia. "
+    "Mi correo de prueba es persona.ficticia@example.com"
+)
+
+
+def error_gemini(clase: type[errors.APIError], codigo: int, estado: str) -> errors.APIError:
+    """Error real del SDK cuyo mensaje trae datos que nunca deben llegar al log."""
+    mensaje = f"fallo con key={_CLAVE_FALSA} y texto {_TEXTO_CIUDADANO}"
+    return clase(codigo, {"error": {"code": codigo, "status": estado, "message": mensaje}})
+
+
 class BaseAPITest(TestCase):
     """Aísla el estado en memoria (almacen y rate limiter) en cada test."""
 
@@ -108,6 +143,20 @@ class BaseAPITest(TestCase):
         parche = patch.object(arco_service, "_crear_cliente", return_value=cliente)
         parche.start()
         self.addCleanup(parche.stop)
+        return registrar
+
+    def parchear_llm_secuencia(self, *resultados) -> list[dict]:
+        """Como parchear_llm, pero cada llamada consume el siguiente resultado."""
+        registrar: list[dict] = []
+        cliente = _ClienteFake(analisis_fake(), registrar)
+        cliente.aio.models = _ModelosConFallas(list(resultados), registrar)
+        for parche in (
+            patch.object(arco_service, "_crear_cliente", return_value=cliente),
+            # Backoff en cero: el test no espera 5/15/45 s reales.
+            patch.object(arco_service, "_ESPERAS_SEGUNDOS", (0.0, 0.0, 0.0)),
+        ):
+            parche.start()
+            self.addCleanup(parche.stop)
         return registrar
 
 
@@ -314,6 +363,99 @@ class TestRateLimit(BaseAPITest):
         # Solo el endpoint pesado está limitado.
         bloqueada = self.api.post("/api/analizar-arco", json={"texto": texto})
         self.assertEqual(bloqueada.status_code, 429)
+
+
+class TestReintentosYTriajeManual(BaseAPITest):
+    """Si Gemini falla, se registra el tipo de error y la solicitud no se pierde."""
+
+    def _post(self) -> tuple:
+        with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+            respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        return respuesta, "\n".join(registro.output)
+
+    def _sin_datos_sensibles(self, *textos: str) -> None:
+        for texto in textos:
+            self.assertNotIn(_CLAVE_FALSA, texto)
+            self.assertNotIn("persona.ficticia@example.com", texto)
+
+    def test_reintento_registra_tipo_y_codigo_sin_datos_sensibles(self) -> None:
+        registrar = self.parchear_llm_secuencia(
+            error_gemini(errors.ServerError, 503, "UNAVAILABLE"), analisis_fake()
+        )
+        respuesta, log = self._post()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(respuesta.json()["triaje_manual"])
+        self.assertEqual(len(registrar), 2)
+        self.assertIn("intento 1/4 falló: ServerError HTTP 503 UNAVAILABLE; reintento", log)
+        self._sin_datos_sensibles(log)
+
+    def test_cuota_agotada_queda_identificada_como_429(self) -> None:
+        self.parchear_llm_secuencia(
+            error_gemini(errors.ClientError, 429, "RESOURCE_EXHAUSTED"), analisis_fake()
+        )
+        _respuesta, log = self._post()
+        self.assertIn("ClientError HTTP 429 RESOURCE_EXHAUSTED", log)
+
+    def test_si_gemini_falla_del_todo_entra_pendiente_con_triaje_manual(self) -> None:
+        registrar = self.parchear_llm_secuencia(
+            *(error_gemini(errors.ServerError, 503, "UNAVAILABLE") for _ in range(4))
+        )
+        respuesta, log = self._post()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(registrar), 4)
+        cuerpo = respuesta.json()
+        self.assertTrue(cuerpo["triaje_manual"])
+        self.assertEqual(cuerpo["estado"], "Pendiente de aprobación humana")
+        self.assertIsNone(cuerpo["tipo_derecho"])
+        self.assertEqual(cuerpo["urgencia"], "Alta")
+        frontend = cuerpo["frontend"]
+        self.assertEqual(frontend["estado"], "pendiente")
+        self.assertTrue(frontend["triajeManual"])
+        self.assertIsNone(frontend["tipoDerecho"])
+        self.assertEqual(frontend["urgencia"], "alta")
+        self.assertEqual(frontend["motivoTriajeManual"], "ServerError HTTP 503 UNAVAILABLE")
+        self.assertEqual(frontend["piiProtegida"], ["EMAIL"])
+        self.assertEqual(frontend["textoLibre"], _TEXTO_CIUDADANO)
+        self.assertIn("registrada con triaje manual", log)
+        self._sin_datos_sensibles(log)
+        self.assertNotIn(_CLAVE_FALSA, respuesta.text)
+        # Queda en la bandeja del Oficial como cualquier otra solicitud.
+        ids = [s["id"] for s in self.api.get("/api/solicitudes").json()]
+        self.assertIn(cuerpo["id"], ids)
+
+    def test_error_no_transitorio_no_reintenta(self) -> None:
+        registrar = self.parchear_llm_secuencia(
+            error_gemini(errors.ClientError, 400, "INVALID_ARGUMENT")
+        )
+        respuesta, log = self._post()
+        self.assertEqual(len(registrar), 1)
+        self.assertEqual(
+            respuesta.json()["frontend"]["motivoTriajeManual"],
+            "ClientError HTTP 400 INVALID_ARGUMENT",
+        )
+        self.assertIn("sin más reintentos", log)
+
+    def test_sin_api_key_tambien_entra_con_triaje_manual(self) -> None:
+        with patch.object(
+            arco_service, "_crear_cliente", side_effect=APIKeyNoDisponibleError("sin clave")
+        ):
+            respuesta, _log = self._post()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.json()["frontend"]["motivoTriajeManual"],
+            "API key de Gemini no configurada",
+        )
+
+    def test_error_inesperado_no_devuelve_500(self) -> None:
+        with patch.object(
+            arco_service, "_crear_cliente", side_effect=RuntimeError(f"boom {_CLAVE_FALSA}")
+        ):
+            respuesta, log = self._post()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.json()["triaje_manual"])
+        self.assertEqual(respuesta.json()["frontend"]["motivoTriajeManual"], "RuntimeError")
+        self._sin_datos_sensibles(log)
+        self.assertNotIn(_CLAVE_FALSA, respuesta.text)
 
 
 class TestContenidoLegal(TestCase):

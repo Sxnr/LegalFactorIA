@@ -85,7 +85,7 @@ class VistaFrontend(BaseModel):
 
     id: str
     textoLibre: str
-    tipoDerecho: str
+    tipoDerecho: str | None  # null solo con triajeManual (el LLM no respondió)
     urgencia: str
     justificacionUrgencia: str
     resumen: str
@@ -96,6 +96,8 @@ class VistaFrontend(BaseModel):
         default_factory=list,
         description="Tipos de PII enmascarados antes de enviar el texto al LLM.",
     )
+    triajeManual: bool = False
+    motivoTriajeManual: str | None = None
 
 
 class RespuestaAnalisis(BaseModel):
@@ -103,7 +105,7 @@ class RespuestaAnalisis(BaseModel):
 
     id: str
     texto_ciudadano: TextoCiudadano
-    tipo_derecho: TipoDerecho
+    tipo_derecho: TipoDerecho | None  # None solo con triaje_manual
     urgencia: Urgencia
     justificacion_urgencia: str
     resumen_ia: str
@@ -115,6 +117,17 @@ class RespuestaAnalisis(BaseModel):
             "Tipos de PII que NO viajaron al LLM (minimización, Ley 21.719): "
             "alguno de RUT, EMAIL, FONO."
         ),
+    )
+    triaje_manual: bool = Field(
+        default=False,
+        description=(
+            "True si el LLM no respondió: la solicitud entró igual, pendiente, "
+            "para que el Oficial haga el triaje."
+        ),
+    )
+    motivo_triaje_manual: str | None = Field(
+        default=None,
+        description="Tipo de error y código HTTP de la falla del LLM (sin datos sensibles).",
     )
     frontend: VistaFrontend
     createdAt: str
@@ -209,6 +222,63 @@ def construir_respuesta(
         borrador_resolucion=analisis.borrador_resolucion,
         estado=ESTADO_HUMANO,
         pii_protegida=tipos,
+        frontend=vista,
+        createdAt=fecha,
+    )
+
+
+# Textos fijos de una solicitud que entra sin triaje IA (el LLM no respondió).
+JUSTIFICACION_TRIAJE_MANUAL = (
+    "Triaje automático no disponible: prioridad Alta por precaución hasta que el "
+    "Oficial clasifique el caso; el plazo legal de 30 días corridos (art. 11) "
+    "corre desde la fecha de ingreso."
+)
+RESUMEN_TRIAJE_MANUAL = (
+    "Sin resumen automático: el modelo de IA no respondió. Revisar el reclamo "
+    "original del ciudadano."
+)
+BORRADOR_TRIAJE_MANUAL = (
+    "Sin borrador automático: el modelo de IA no respondió. El Oficial de "
+    "Cumplimiento debe clasificar el derecho ejercido y redactar la resolución "
+    "dentro del plazo legal de 30 días corridos (art. 11)."
+)
+
+
+def construir_respuesta_triaje_manual(
+    id_solicitud: str,
+    texto: str,
+    motivo: str,
+    pii_protegida: list[str] | None = None,
+) -> RespuestaAnalisis:
+    """Solicitud registrada sin IA: pendiente, prioridad Alta y sin clasificar."""
+    fecha = _iso_now()
+    tipos = list(pii_protegida or [])
+    vista = VistaFrontend(
+        id=id_solicitud,
+        textoLibre=texto,
+        tipoDerecho=None,
+        urgencia=_MAPEO_URGENCIA_FRONTEND[Urgencia.ALTA.value],
+        justificacionUrgencia=JUSTIFICACION_TRIAJE_MANUAL,
+        resumen=RESUMEN_TRIAJE_MANUAL,
+        estado=EstadoSolicitud.PENDIENTE.value,
+        createdAt=fecha,
+        borradorResolucion=BORRADOR_TRIAJE_MANUAL,
+        piiProtegida=tipos,
+        triajeManual=True,
+        motivoTriajeManual=motivo,
+    )
+    return RespuestaAnalisis(
+        id=id_solicitud,
+        texto_ciudadano=texto,
+        tipo_derecho=None,
+        urgencia=Urgencia.ALTA,
+        justificacion_urgencia=JUSTIFICACION_TRIAJE_MANUAL,
+        resumen_ia=RESUMEN_TRIAJE_MANUAL,
+        borrador_resolucion=BORRADOR_TRIAJE_MANUAL,
+        estado=ESTADO_HUMANO,
+        pii_protegida=tipos,
+        triaje_manual=True,
+        motivo_triaje_manual=motivo,
         frontend=vista,
         createdAt=fecha,
     )

@@ -1,5 +1,6 @@
 """API FastAPI de LegalFactorIA: clasificación ARCO+ bajo la Ley 21.719."""
 
+import logging
 import os
 import time
 from collections import deque
@@ -12,10 +13,13 @@ from fastapi import FastAPI, HTTPException, Path, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import arco_service
-from arco_service import APIKeyNoDisponibleError, ErrorLLM
 from schemas import AnalizarRequest, ActualizarEstadoRequest, RespuestaAnalisis
 
 load_dotenv()
+
+# Los avisos propios (p. ej. "[llm] intento 1/4 falló: ...") salen con el mismo
+# formato que los de uvicorn.
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s:  %(message)s")
 
 _ORIGENES = [
     origen.strip()
@@ -130,7 +134,11 @@ def healthcheck() -> dict[str, str]:
 async def analizar_arco(
     payload: AnalizarRequest, request: Request
 ) -> RespuestaAnalisis:
-    """Clasifica un texto libre de un ciudadano como solicitud ARCO+."""
+    """Clasifica un texto libre de un ciudadano como solicitud ARCO+.
+
+    Si el LLM falla (caída, cuota, API key ausente, salida inválida), la
+    solicitud entra igual: pendiente y con triaje manual. Nunca 5xx.
+    """
     ip = request.client.host if request.client else "desconocida"
     if not limitador.permitida(ip):
         raise HTTPException(
@@ -144,14 +152,13 @@ async def analizar_arco(
         )
     try:
         analisis, pii_protegida = await arco_service.analizar_texto(payload.texto)
-    except APIKeyNoDisponibleError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
-        ) from exc
-    except ErrorLLM as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
-        ) from exc
+    except Exception as exc:  # noqa: BLE001 - ninguna falla del LLM deja fuera la solicitud
+        motivo = arco_service.describir_error(exc)
+        registrada = arco_service.almacen.agregar_triaje_manual(payload.texto, motivo)
+        arco_service.logger.warning(
+            "[llm] %s registrada con triaje manual: %s", registrada.id, motivo
+        )
+        return registrada
     return arco_service.almacen.agregar(payload.texto, analisis, pii_protegida)
 
 
