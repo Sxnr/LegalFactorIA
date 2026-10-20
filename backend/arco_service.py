@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import time
+from typing import NamedTuple
 
 from dotenv import load_dotenv
 from google import genai
@@ -210,6 +211,30 @@ def _config_razonamiento() -> types.ThinkingConfig | None:
     return None if nivel is None else types.ThinkingConfig(thinking_level=nivel)
 
 
+# Modelo de respaldo ante cuota agotada (429) del principal. En el plan gratuito
+# cada modelo tiene su propia cuota. Verificado en el catálogo de la key el
+# 20-10-2026. GOOGLE_GENAI_MODEL_FALLBACK="" o "ninguno" lo desactiva.
+_MODELO_RESPALDO_POR_DEFECTO = "gemini-3.5-flash-lite"
+
+
+def _modelo_respaldo() -> str | None:
+    """Modelo de respaldo configurado (se lee en cada llamada); None si no hay."""
+    valor = os.getenv("GOOGLE_GENAI_MODEL_FALLBACK", _MODELO_RESPALDO_POR_DEFECTO).strip()
+    if valor.lower() in ("", "ninguno") or valor == MODELO:
+        return None
+    return valor
+
+
+def _es_cuota_agotada(exc: Exception) -> bool:
+    """429 / RESOURCE_EXHAUSTED: el modelo no tiene cuota disponible ahora."""
+    return getattr(exc, "code", None) == 429 or getattr(exc, "status", None) == "RESOURCE_EXHAUSTED"
+
+
+def detalle_modelo(modelo: str) -> str:
+    """Texto de la bitácora: qué modelo hizo el triaje (y si fue el de respaldo)."""
+    return modelo if modelo == MODELO else f"{modelo} (respaldo: {MODELO} sin cuota)"
+
+
 # Presupuesto de espera del ciudadano en POST /api/analizar-arco: el triaje IA
 # nunca lo hace esperar más de ~25 s. Una llamada + un reintento corto, cada una
 # con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
@@ -339,20 +364,37 @@ def _verificar_salida_llm(analisis: AnalisisIA) -> None:
                 )
 
 
+class ResultadoTriaje(NamedTuple):
+    """Triaje IA validado: análisis, tipos de PII protegidos y modelo que respondió."""
+
+    analisis: AnalisisIA
+    pii_protegida: list[str]
+    modelo: str
+
+
 async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
+    """Como `triar_texto`, sin el modelo que respondió (interfaz original)."""
+    resultado = await triar_texto(texto)
+    return resultado.analisis, resultado.pii_protegida
+
+
+async def triar_texto(texto: str) -> ResultadoTriaje:
     """Envía el texto al LLM y devuelve el análisis ARCO+ validado por Pydantic.
 
     El texto se sanea y se enmascara (PII minimizada) antes de viajar al LLM,
     delimitado como dato no confiable; la salida se revalida contra
-    inyecciones antes de devolverse. Devuelve el análisis y la lista de tipos
-    de PII protegidos en la entrada. Ante un error transitorio (503/429/
-    timeout) reintenta una vez, sin pasar del presupuesto de ~25 s.
+    inyecciones antes de devolverse. Ante un error transitorio (503/timeout)
+    reintenta una vez; ante un 429 del modelo principal pasa de inmediato al
+    modelo de respaldo. Nunca excede el presupuesto de ~25 s.
     """
     cliente = _crear_cliente()
     texto_llm, pii_protegida = _preparar_para_llm(texto)
     contenido_base = _envolver_para_llm(texto_llm)
     contenido = contenido_base
     rechazos_inyeccion = 0
+    modelo = MODELO
+    respaldo = _modelo_respaldo()
+    falla_principal: str | None = None  # 429 del principal que llevó al respaldo
     inicio = time.monotonic()
 
     def restante() -> float:
@@ -363,13 +405,14 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
         try:
             respuesta = await asyncio.wait_for(
                 cliente.aio.models.generate_content(
-                    model=MODELO,
+                    model=modelo,
                     contents=contenido,
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_PROMPT,
                         response_mime_type="application/json",
                         response_schema=AnalisisIA,
-                        thinking_config=_config_razonamiento(),
+                        # El nivel medido es del principal; el respaldo usa el suyo.
+                        thinking_config=_config_razonamiento() if modelo == MODELO else None,
                     ),
                 ),
                 timeout=limite,
@@ -381,29 +424,41 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
                 motivo = f"TimeoutError: sin respuesta en {limite:.0f} s"
             else:
                 motivo = describir_error(exc)
+            if falla_principal is not None:
+                motivo = f"{MODELO}: {falla_principal}; respaldo {modelo}: {motivo}"
+            al_respaldo = respaldo is not None and modelo == MODELO and _es_cuota_agotada(exc)
+            espera = 0.0 if al_respaldo else _ESPERA_REINTENTO_S
             ultimo = intento == _MAX_INTENTOS - 1
-            sin_tiempo = restante() - _ESPERA_REINTENTO_S < _MINIMO_PARA_REINTENTAR_S
+            sin_tiempo = restante() - espera < _MINIMO_PARA_REINTENTAR_S
             if ultimo or sin_tiempo or not _es_error_transitorio(exc):
                 logger.warning(
                     "[llm] intento %d/%d falló: %s; sin más reintentos",
                     intento + 1, _MAX_INTENTOS, motivo,
                 )
                 raise ErrorLLM(
-                    f"El modelo {MODELO} no respondió correctamente ({motivo}).",
+                    f"El modelo {modelo} no respondió correctamente ({motivo}).",
                     motivo=motivo,
                 ) from exc
+            if al_respaldo:
+                logger.warning(
+                    "[llm] intento %d/%d falló: %s; reintento inmediato con %s (respaldo)",
+                    intento + 1, _MAX_INTENTOS, motivo, respaldo,
+                )
+                falla_principal = motivo
+                modelo = respaldo
+                continue
             logger.warning(
                 "[llm] intento %d/%d falló: %s; reintento en %.0f s",
-                intento + 1, _MAX_INTENTOS, motivo, _ESPERA_REINTENTO_S,
+                intento + 1, _MAX_INTENTOS, motivo, espera,
             )
-            await asyncio.sleep(_ESPERA_REINTENTO_S)
+            await asyncio.sleep(espera)
             continue
 
         analisis: AnalisisIA | None = getattr(respuesta, "parsed", None)
         if isinstance(analisis, AnalisisIA):
             try:
                 _verificar_salida_llm(analisis)
-                return analisis, pii_protegida
+                return ResultadoTriaje(analisis, pii_protegida, modelo)
             except ErrorLLM as exc:
                 rechazos_inyeccion += 1
                 sin_tiempo = restante() - _ESPERA_REINTENTO_S < _MINIMO_PARA_REINTENTAR_S
@@ -415,7 +470,7 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
                 await asyncio.sleep(_ESPERA_REINTENTO_S)
                 continue
         raise ErrorLLM(
-            f"El modelo {MODELO} no devolvió un JSON válido para AnalisisIA.",
+            f"El modelo {modelo} no devolvió un JSON válido para AnalisisIA.",
             motivo="respuesta sin JSON válido para el esquema",
         )
 

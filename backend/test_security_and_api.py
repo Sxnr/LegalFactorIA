@@ -145,6 +145,7 @@ def error_gemini(clase: type[errors.APIError], codigo: int, estado: str) -> erro
 
 
 _TOKEN_PRUEBA = "token-sintetico-de-prueba"
+_RESPALDO_PRUEBA = "modelo-respaldo-ficticio"
 
 
 class BaseAPITest(TestCase):
@@ -157,7 +158,14 @@ class BaseAPITest(TestCase):
 
     def setUp(self) -> None:
         # El backend/.env real (cargado por load_dotenv) no influye en los tests.
-        entorno = patch.dict(os.environ, {"ADMIN_TOKEN": _TOKEN_PRUEBA, "DEMO_MODE": "true"})
+        entorno = patch.dict(
+            os.environ,
+            {
+                "ADMIN_TOKEN": _TOKEN_PRUEBA,
+                "DEMO_MODE": "true",
+                "GOOGLE_GENAI_MODEL_FALLBACK": _RESPALDO_PRUEBA,
+            },
+        )
         entorno.start()
         self.addCleanup(entorno.stop)
         arco_service.almacen = AlmacenSolicitudes()
@@ -530,6 +538,87 @@ class TestPresupuestoDeEspera(BaseAPITest):
         self.assertEqual(len(registrar), 1)
         self.assertTrue(respuesta.json()["triaje_manual"])
         self.assertIn("sin más reintentos", "\n".join(registro.output))
+
+
+class TestModeloDeRespaldo(BaseAPITest):
+    """Ante un 429 del modelo principal, responde el de respaldo sin esperar."""
+
+    def _post(self) -> tuple:
+        with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+            respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        return respuesta, "\n".join(registro.output)
+
+    @staticmethod
+    def _sin_cuota() -> errors.APIError:
+        return error_gemini(errors.ClientError, 429, "RESOURCE_EXHAUSTED")
+
+    def test_429_pasa_de_inmediato_al_respaldo_y_queda_en_la_bitacora(self) -> None:
+        registrar = self.parchear_llm_secuencia(self._sin_cuota(), analisis_fake())
+        # Con una espera de reintento enorme se ve que el respaldo no la usa.
+        with patch.object(arco_service, "_ESPERA_REINTENTO_S", 30.0):
+            inicio = time.monotonic()
+            respuesta, log = self._post()
+            self.assertLess(time.monotonic() - inicio, 5.0)
+        self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, _RESPALDO_PRUEBA])
+        self.assertIsNone(registrar[1]["config"].thinking_config)  # el respaldo usa su propio nivel
+        cuerpo = respuesta.json()
+        self.assertFalse(cuerpo["triaje_manual"])
+        triaje = cuerpo["frontend"]["bitacora"][-1]
+        self.assertEqual(triaje["evento"], "triaje_ia")
+        self.assertEqual(
+            triaje["detalle"], f"{_RESPALDO_PRUEBA} (respaldo: {arco_service.MODELO} sin cuota)"
+        )
+        self.assertIn(f"reintento inmediato con {_RESPALDO_PRUEBA} (respaldo)", log)
+
+    def test_si_ambos_modelos_fallan_entra_con_triaje_manual(self) -> None:
+        registrar = self.parchear_llm_secuencia(self._sin_cuota(), self._sin_cuota())
+        respuesta, _log = self._post()
+        self.assertEqual(len(registrar), 2)
+        cuerpo = respuesta.json()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(cuerpo["triaje_manual"])
+        self.assertEqual(
+            cuerpo["frontend"]["motivoTriajeManual"],
+            f"{arco_service.MODELO}: ClientError HTTP 429 RESOURCE_EXHAUSTED; "
+            f"respaldo {_RESPALDO_PRUEBA}: ClientError HTTP 429 RESOURCE_EXHAUSTED",
+        )
+
+    def test_respaldo_respeta_el_presupuesto_de_espera(self) -> None:
+        registrar = self.parchear_llm_secuencia(self._sin_cuota(), _Lento(5.0))
+        for nombre, valor in (
+            ("_TIMEOUT_LLAMADA_S", 0.1),
+            ("_PRESUPUESTO_TOTAL_S", 0.3),
+            ("_MINIMO_PARA_REINTENTAR_S", 0.01),
+        ):
+            parche = patch.object(arco_service, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+        inicio = time.monotonic()
+        respuesta, _log = self._post()
+        self.assertLess(time.monotonic() - inicio, 2.0)  # nunca espera los 5 s del respaldo lento
+        self.assertEqual(len(registrar), 2)
+        self.assertTrue(respuesta.json()["triaje_manual"])
+        self.assertIn("TimeoutError", respuesta.json()["frontend"]["motivoTriajeManual"])
+
+    def test_503_reintenta_el_mismo_modelo_y_no_el_respaldo(self) -> None:
+        registrar = self.parchear_llm_secuencia(
+            error_gemini(errors.ServerError, 503, "UNAVAILABLE"), analisis_fake()
+        )
+        self._post()
+        self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, arco_service.MODELO])
+
+    def test_sin_respaldo_configurado_el_429_reintenta_el_mismo_modelo(self) -> None:
+        registrar = self.parchear_llm_secuencia(self._sin_cuota(), analisis_fake())
+        with patch.dict(os.environ, {"GOOGLE_GENAI_MODEL_FALLBACK": "ninguno"}):
+            self._post()
+        self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, arco_service.MODELO])
+
+    def test_respaldo_por_defecto_y_respaldo_igual_al_principal(self) -> None:
+        sin_variable = {k: v for k, v in os.environ.items() if k != "GOOGLE_GENAI_MODEL_FALLBACK"}
+        with patch.dict(os.environ, sin_variable, clear=True):
+            self.assertEqual(arco_service._modelo_respaldo(), "gemini-3.5-flash-lite")
+        with patch.dict(os.environ, {"GOOGLE_GENAI_MODEL_FALLBACK": arco_service.MODELO}):
+            self.assertIsNone(arco_service._modelo_respaldo())
 
 
 class TestRazonamientoConfigurable(BaseAPITest):

@@ -206,7 +206,7 @@ async def analizar_arco(
     # Fecha de ingreso (desde ella corre el plazo legal), antes de esperar al LLM.
     recibida_en = ahora_iso()
     try:
-        analisis, pii_protegida = await arco_service.analizar_texto(payload.texto)
+        resultado = await arco_service.triar_texto(payload.texto)
     except Exception as exc:  # noqa: BLE001 - ninguna falla del LLM deja fuera la solicitud
         motivo = arco_service.describir_error(exc)
         registrada = arco_service.almacen.agregar_triaje_manual(
@@ -217,7 +217,11 @@ async def analizar_arco(
         )
         return registrada
     return arco_service.almacen.agregar(
-        payload.texto, analisis, pii_protegida, creado_en=recibida_en
+        payload.texto,
+        resultado.analisis,
+        resultado.pii_protegida,
+        creado_en=recibida_en,
+        detalle_triaje=arco_service.detalle_modelo(resultado.modelo),
     )
 
 
