@@ -90,7 +90,7 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 | `GOOGLE_API_KEY` / `GEMINI_API_KEY` | backend | — | en cada llamada al LLM | existente |
 | `GOOGLE_GENAI_MODEL` | backend | `gemini-3.8-flash` | al importar | existente; verificar con `/verificar-modelo` |
 | `GEMINI_THINKING_LEVEL` | backend | `low` | en cada llamada al LLM | razonamiento del modelo: `low`, `medium`, `high` o `modelo` |
-| `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | al arrancar | existente; orígenes CORS separados por coma |
+| `FRONTEND_ORIGIN` | backend | vacío (en desarrollo se suman los de Vite en localhost) | al arrancar | existente; orígenes CORS separados por coma; en producción, vacío = ningún navegador puede llamar a la API |
 | `ADMIN_TOKEN` | backend | vacío → 503 | **en cada request** | token del Oficial |
 | `DEMO_MODE` | backend | `false` | **en cada request** | habilita `/api/demo/reset` |
 | `ENTORNO` | backend | `desarrollo` | al arrancar | `produccion` desactiva el regex CORS de localhost |
