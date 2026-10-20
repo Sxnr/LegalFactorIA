@@ -2,6 +2,7 @@
 
 import logging
 import os
+import secrets
 import time
 from collections import deque
 from collections.abc import AsyncIterator
@@ -9,7 +10,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Path, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import arco_service
@@ -17,19 +18,41 @@ from schemas import AnalizarRequest, ActualizarEstadoRequest, RespuestaAnalisis,
 
 load_dotenv()
 
-# Los avisos propios (p. ej. "[llm] intento 1/4 falló: ...") salen con el mismo
+# Los avisos propios (p. ej. "[llm] intento 1/2 falló: ...") salen con el mismo
 # formato que los de uvicorn.
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s:  %(message)s")
+logger = logging.getLogger("legalfactoria.api")
 
-_ORIGENES = [
-    origen.strip()
-    for origen in os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").split(",")
-    if origen.strip()
-]
-# Vite en desarrollo usa 5173; se aceptan ambos hosts equivalentes.
-for _origen in ("http://localhost:5173", "http://127.0.0.1:5173"):
-    if _origen not in _ORIGENES:
-        _ORIGENES.append(_origen)
+
+def configuracion_cors(entorno: str, frontend_origin: str) -> dict:
+    """CORS por lista blanca (FRONTEND_ORIGIN, separados por coma).
+
+    En producción solo se aceptan esos orígenes; en desarrollo se suman los de
+    Vite en localhost. Se leen al arrancar: cambiarlos exige reiniciar.
+    """
+    en_produccion = entorno.strip().lower() == "produccion"
+    origenes = [origen.strip() for origen in frontend_origin.split(",") if origen.strip()]
+    if not en_produccion:
+        # Vite en desarrollo usa 5173; se aceptan ambos hosts equivalentes.
+        for origen in ("http://localhost:5173", "http://127.0.0.1:5173"):
+            if origen not in origenes:
+                origenes.append(origen)
+    return {
+        "allow_origins": origenes,
+        # Solo en desarrollo: Vite puede mudarse de puerto (5173 ocupado → 5174+).
+        "allow_origin_regex": None if en_produccion else r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+        "allow_credentials": False,  # el token del Oficial viaja en un header, no en cookies
+        "allow_methods": ["GET", "POST", "PATCH"],
+        "allow_headers": ["Content-Type", "X-Admin-Token"],
+    }
+
+
+_CORS = configuracion_cors(
+    os.getenv("ENTORNO", "desarrollo"), os.getenv("FRONTEND_ORIGIN", "")
+)
+if not _CORS["allow_origins"]:
+    logger.warning("[api] FRONTEND_ORIGIN vacío en producción: el navegador no podrá llamar a la API")
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -48,15 +71,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_ORIGENES,
-    # En desarrollo Vite puede mudarse de puerto (5173 ocupado → 5174+).
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, **_CORS)
 
 # Cabeceras de seguridad básicas para toda respuesta de la API.
 _CABECERAS_SEGURIDAD = {
@@ -118,6 +133,54 @@ class RateLimiter:
 
 
 limitador = RateLimiter()
+# Cupo propio del reset de la demo: no comparte ventana con el formulario ciudadano.
+limitador_reset = RateLimiter(maximo=3, ventana_s=60)
+
+
+def _exigir_cupo(limitador_ip: RateLimiter, request: Request) -> None:
+    """429 con Retry-After si la IP agotó su cupo en ese limitador."""
+    ip = request.client.host if request.client else "desconocida"
+    if not limitador_ip.permitida(ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Demasiadas solicitudes desde su IP: máximo "
+                f"{limitador_ip.maximo} cada {limitador_ip.ventana_s} segundos. "
+                "Intente de nuevo en un minuto."
+            ),
+            headers={"Retry-After": str(limitador_ip.ventana_s)},
+        )
+
+
+# ── Acceso del Oficial de Cumplimiento (human-in-the-loop) ──
+# Token compartido en el header X-Admin-Token. ADMIN_TOKEN y DEMO_MODE se leen en
+# cada request (no al importar): se pueden rotar sin tocar código y los tests los
+# cambian con patch.dict(os.environ).
+
+
+def requerir_oficial(
+    x_admin_token: Annotated[str | None, Header(description="Token del Oficial")] = None,
+) -> None:
+    """503 si el servidor no tiene ADMIN_TOKEN (fail-closed); 401 si no coincide."""
+    esperado = os.getenv("ADMIN_TOKEN", "").strip()
+    if not esperado:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Acceso del Oficial no configurado en el servidor.",
+        )
+    recibido = (x_admin_token or "").strip()
+    # Comparación en bytes y en tiempo constante (un str no ASCII haría fallar a compare_digest).
+    if not recibido or not secrets.compare_digest(recibido.encode(), esperado.encode()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token del Oficial ausente o inválido.",
+        )
+
+
+def requerir_demo() -> None:
+    """Fuera de DEMO_MODE=true el reset no existe (404, como cualquier ruta inexistente)."""
+    if os.getenv("DEMO_MODE", "false").strip().lower() != "true":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
 @app.get("/health", tags=["salud"])
@@ -139,17 +202,7 @@ async def analizar_arco(
     Si el LLM falla (caída, cuota, API key ausente, salida inválida), la
     solicitud entra igual: pendiente y con triaje manual. Nunca 5xx.
     """
-    ip = request.client.host if request.client else "desconocida"
-    if not limitador.permitida(ip):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                f"Demasiadas solicitudes desde su IP: máximo "
-                f"{limitador.maximo} cada {limitador.ventana_s} segundos. "
-                "Intente de nuevo en un minuto."
-            ),
-            headers={"Retry-After": str(limitador.ventana_s)},
-        )
+    _exigir_cupo(limitador, request)
     # Fecha de ingreso (desde ella corre el plazo legal), antes de esperar al LLM.
     recibida_en = ahora_iso()
     try:
@@ -172,16 +225,32 @@ async def analizar_arco(
     "/api/solicitudes",
     response_model=list[RespuestaAnalisis],
     tags=["solicitudes"],
+    dependencies=[Depends(requerir_oficial)],
 )
 def listar_solicitudes() -> list[RespuestaAnalisis]:
-    """Lista todas las solicitudes clasificadas (incluye las semillas de la demo)."""
+    """Bandeja del Oficial: todas las solicitudes (incluye las semillas de la demo)."""
     return arco_service.almacen.listar()
+
+
+@app.post(
+    "/api/demo/reset",
+    tags=["demo"],
+    # Orden: 404 fuera de DEMO_MODE → 401/503 sin token → 429 por cupo propio.
+    dependencies=[Depends(requerir_demo), Depends(requerir_oficial)],
+)
+def reiniciar_demo(request: Request) -> dict[str, bool | int]:
+    """Vuelve la bandeja a las 3 semillas pendientes y reinicia los folios."""
+    _exigir_cupo(limitador_reset, request)
+    arco_service.almacen.reiniciar()
+    arco_service.sembrar_almacen()
+    return {"ok": True, "solicitudes": len(arco_service.almacen.listar())}
 
 
 @app.patch(
     "/api/solicitudes/{solicitud_id}/estado",
     response_model=RespuestaAnalisis,
     tags=["solicitudes"],
+    dependencies=[Depends(requerir_oficial)],
 )
 def actualizar_estado_solicitud(
     solicitud_id: Annotated[str, Path(description="Id de la solicitud, ej. SOL-001")],

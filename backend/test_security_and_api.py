@@ -144,14 +144,28 @@ def error_gemini(clase: type[errors.APIError], codigo: int, estado: str) -> erro
     return clase(codigo, {"error": {"code": codigo, "status": estado, "message": mensaje}})
 
 
+_TOKEN_PRUEBA = "token-sintetico-de-prueba"
+
+
 class BaseAPITest(TestCase):
-    """Aísla el estado en memoria (almacen y rate limiter) en cada test."""
+    """Aísla el estado en memoria (almacén, limitadores y entorno) en cada test.
+
+    `self.api` actúa como el Oficial (envía X-Admin-Token); `self.api_anonimo`
+    no envía headers: es el ciudadano o un atacante (httpx no permite quitar un
+    header por defecto en una sola petición).
+    """
 
     def setUp(self) -> None:
+        # El backend/.env real (cargado por load_dotenv) no influye en los tests.
+        entorno = patch.dict(os.environ, {"ADMIN_TOKEN": _TOKEN_PRUEBA, "DEMO_MODE": "true"})
+        entorno.start()
+        self.addCleanup(entorno.stop)
         arco_service.almacen = AlmacenSolicitudes()
         arco_service.sembrar_almacen()
         main.limitador.limpiar()
-        self.api = TestClient(main.app)
+        main.limitador_reset.limpiar()
+        self.api = TestClient(main.app, headers={"X-Admin-Token": _TOKEN_PRUEBA})
+        self.api_anonimo = TestClient(main.app)
 
     def parchear_llm(self, analisis: AnalisisIA | None = None) -> list[dict]:
         """Reemplaza _crear_cliente por un doble; devuelve el registro de envíos."""
@@ -556,6 +570,153 @@ class TestRazonamientoConfigurable(BaseAPITest):
             self.assertIsNone(config.thinking_config)
         else:
             self.assertEqual(config.thinking_config.thinking_level, nivel)
+
+
+_TEXTO_CORTO = "Quiero acceder a los datos personales que tienen de mí."
+
+
+class TestAuthOficial(BaseAPITest):
+    """Solo el Oficial ve la bandeja y decide; el ciudadano sigue sin login."""
+
+    def test_bandeja_y_decision_exigen_token(self) -> None:
+        self.assertEqual(self.api_anonimo.get("/api/solicitudes").status_code, 401)
+        patch_anonimo = self.api_anonimo.patch(
+            "/api/solicitudes/SOL-001/estado", json={"estado": "aprobada"}
+        )
+        self.assertEqual(patch_anonimo.status_code, 401)
+        # El intento anónimo no cambió nada.
+        self.assertEqual(self.api.get("/api/solicitudes").json()[0]["frontend"]["estado"], "pendiente")
+
+    def test_token_incorrecto_es_401(self) -> None:
+        respuesta = self.api_anonimo.get("/api/solicitudes", headers={"X-Admin-Token": "incorrecto"})
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_token_con_caracteres_no_ascii_es_401_y_no_500(self) -> None:
+        respuesta = self.api_anonimo.get(
+            "/api/solicitudes", headers={"X-Admin-Token": "contraseña".encode("latin-1")}
+        )
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_sin_admin_token_configurado_es_503(self) -> None:
+        with patch.dict(os.environ):
+            os.environ.pop("ADMIN_TOKEN", None)
+            self.assertEqual(self.api.get("/api/solicitudes").status_code, 503)
+
+    def test_token_se_lee_en_cada_request(self) -> None:
+        with patch.dict(os.environ, {"ADMIN_TOKEN": "token-rotado-sintetico"}):
+            self.assertEqual(self.api.get("/api/solicitudes").status_code, 401)  # el anterior caducó
+            nuevo = self.api_anonimo.get(
+                "/api/solicitudes", headers={"X-Admin-Token": "token-rotado-sintetico"}
+            )
+            self.assertEqual(nuevo.status_code, 200)
+
+    def test_formulario_ciudadano_y_health_siguen_publicos(self) -> None:
+        self.parchear_llm()
+        self.assertEqual(self.api_anonimo.get("/health").status_code, 200)
+        respuesta = self.api_anonimo.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO})
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_401_lleva_cabeceras_de_seguridad(self) -> None:
+        respuesta = self.api_anonimo.get("/api/solicitudes")
+        self.assertEqual(respuesta.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(
+            respuesta.headers["content-security-policy"],
+            "default-src 'none'; frame-ancestors 'none'",
+        )
+
+
+class TestResetDemo(BaseAPITest):
+    """POST /api/demo/reset: solo con DEMO_MODE=true, con token y con cupo propio."""
+
+    def _reset(self, cliente: TestClient | None = None):
+        return (cliente or self.api).post("/api/demo/reset")
+
+    def test_reset_restaura_las_tres_semillas_y_los_folios(self) -> None:
+        self.parchear_llm()
+        self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO})  # SOL-004
+        self.api.patch("/api/solicitudes/SOL-001/estado", json={"estado": "aprobada"})
+        respuesta = self._reset()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json(), {"ok": True, "solicitudes": 3})
+        bandeja = self.api.get("/api/solicitudes").json()
+        self.assertEqual([s["id"] for s in bandeja], ["SOL-001", "SOL-002", "SOL-003"])
+        self.assertTrue(all(s["frontend"]["estado"] == "pendiente" for s in bandeja))
+        nueva = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO}).json()
+        self.assertEqual(nueva["id"], "SOL-004")  # los folios volvieron a empezar
+
+    def test_sin_demo_mode_responde_404_antes_que_401(self) -> None:
+        with patch.dict(os.environ, {"DEMO_MODE": "false"}):
+            self.assertEqual(self._reset(self.api_anonimo).status_code, 404)
+            self.assertEqual(self._reset().status_code, 404)
+
+    def test_demo_mode_se_lee_en_cada_request(self) -> None:
+        with patch.dict(os.environ, {"DEMO_MODE": "false"}):
+            self.assertEqual(self._reset().status_code, 404)
+        self.assertEqual(self._reset().status_code, 200)
+
+    def test_reset_exige_token(self) -> None:
+        self.assertEqual(self._reset(self.api_anonimo).status_code, 401)
+
+    def test_reset_tiene_limitador_propio(self) -> None:
+        for _ in range(3):
+            self.assertEqual(self._reset().status_code, 200)
+        bloqueado = self._reset()
+        self.assertEqual(bloqueado.status_code, 429)
+        self.assertEqual(bloqueado.headers.get("retry-after"), "60")
+        # El formulario ciudadano conserva su cupo: los limitadores son independientes.
+        self.parchear_llm()
+        formulario = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO})
+        self.assertEqual(formulario.status_code, 200)
+
+    def test_formulario_agotado_no_bloquea_el_reset(self) -> None:
+        self.parchear_llm()
+        for _ in range(10):
+            self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO})
+        agotado = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CORTO})
+        self.assertEqual(agotado.status_code, 429)
+        self.assertEqual(self._reset().status_code, 200)
+
+
+class TestCORS(BaseAPITest):
+    """Lista blanca de orígenes; el preflight admite el header del token."""
+
+    def test_origen_permitido_recibe_allow_origin(self) -> None:
+        respuesta = self.api_anonimo.get("/health", headers={"Origin": "http://localhost:5173"})
+        self.assertEqual(
+            respuesta.headers.get("access-control-allow-origin"), "http://localhost:5173"
+        )
+        self.assertNotIn("access-control-allow-credentials", respuesta.headers)
+
+    def test_origen_ajeno_no_recibe_allow_origin(self) -> None:
+        respuesta = self.api_anonimo.get("/health", headers={"Origin": "https://sitio-ajeno.example"})
+        self.assertNotIn("access-control-allow-origin", respuesta.headers)
+
+    def test_preflight_admite_el_header_del_token(self) -> None:
+        respuesta = self.api_anonimo.options(
+            "/api/solicitudes",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "x-admin-token",
+            },
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("x-admin-token", respuesta.headers.get("access-control-allow-headers", "").lower())
+
+    def test_preflight_rechaza_metodos_que_la_api_no_usa(self) -> None:
+        respuesta = self.api_anonimo.options(
+            "/api/solicitudes",
+            headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "DELETE"},
+        )
+        self.assertEqual(respuesta.status_code, 400)
+
+    def test_produccion_solo_acepta_frontend_origin(self) -> None:
+        produccion = main.configuracion_cors("produccion", "https://frontend-ficticio.example")
+        self.assertEqual(produccion["allow_origins"], ["https://frontend-ficticio.example"])
+        self.assertIsNone(produccion["allow_origin_regex"])
+        desarrollo = main.configuracion_cors("desarrollo", "")
+        self.assertIn("http://localhost:5173", desarrollo["allow_origins"])
+        self.assertIsNotNone(desarrollo["allow_origin_regex"])
 
 
 class TestPlazos(BaseAPITest):
