@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
+import time
 import warnings
 from datetime import datetime, timezone
 from unittest import TestCase
@@ -37,7 +39,7 @@ warnings.filterwarnings(
 )
 
 from fastapi.testclient import TestClient  # noqa: E402
-from google.genai import errors  # noqa: E402
+from google.genai import errors, types  # noqa: E402
 
 import arco_service  # noqa: E402
 import main  # noqa: E402
@@ -90,7 +92,7 @@ class _ModelosFake:
         self._registrar = registrar
 
     async def generate_content(self, *, model, contents, config):
-        self._registrar.append({"model": model, "contents": contents})
+        self._registrar.append({"model": model, "contents": contents, "config": config})
         return _RespuestaFake(self._analisis)
 
 
@@ -104,18 +106,28 @@ class _ClienteFake:
         self.aio = _AioFake(_ModelosFake(analisis, registrar))
 
 
+class _Lento:
+    """Llamada que tarda `segundos` en responder (prueba los tiempos límite)."""
+
+    def __init__(self, segundos: float) -> None:
+        self.segundos = segundos
+
+
 class _ModelosConFallas:
-    """Doble del LLM que responde en secuencia: excepciones o análisis válidos."""
+    """Doble del LLM que responde en secuencia: excepciones, lentitud o análisis."""
 
     def __init__(self, resultados: list, registrar: list[dict]) -> None:
         self._resultados = list(resultados)
         self._registrar = registrar
 
     async def generate_content(self, *, model, contents, config):
-        self._registrar.append({"model": model, "contents": contents})
+        self._registrar.append({"model": model, "contents": contents, "config": config})
         resultado = self._resultados.pop(0)
         if isinstance(resultado, BaseException):
             raise resultado
+        if isinstance(resultado, _Lento):
+            await asyncio.sleep(resultado.segundos)
+            return _RespuestaFake(analisis_fake())
         return _RespuestaFake(resultado)
 
 
@@ -157,8 +169,8 @@ class BaseAPITest(TestCase):
         cliente.aio.models = _ModelosConFallas(list(resultados), registrar)
         for parche in (
             patch.object(arco_service, "_crear_cliente", return_value=cliente),
-            # Backoff en cero: el test no espera 5/15/45 s reales.
-            patch.object(arco_service, "_ESPERAS_SEGUNDOS", (0.0, 0.0, 0.0)),
+            # Espera de reintento en cero: el test no espera 2 s reales.
+            patch.object(arco_service, "_ESPERA_REINTENTO_S", 0.0),
         ):
             parche.start()
             self.addCleanup(parche.stop)
@@ -391,7 +403,7 @@ class TestReintentosYTriajeManual(BaseAPITest):
         self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(respuesta.json()["triaje_manual"])
         self.assertEqual(len(registrar), 2)
-        self.assertIn("intento 1/4 falló: ServerError HTTP 503 UNAVAILABLE; reintento", log)
+        self.assertIn("intento 1/2 falló: ServerError HTTP 503 UNAVAILABLE; reintento", log)
         self._sin_datos_sensibles(log)
 
     def test_cuota_agotada_queda_identificada_como_429(self) -> None:
@@ -403,11 +415,11 @@ class TestReintentosYTriajeManual(BaseAPITest):
 
     def test_si_gemini_falla_del_todo_entra_pendiente_con_triaje_manual(self) -> None:
         registrar = self.parchear_llm_secuencia(
-            *(error_gemini(errors.ServerError, 503, "UNAVAILABLE") for _ in range(4))
+            *(error_gemini(errors.ServerError, 503, "UNAVAILABLE") for _ in range(2))
         )
         respuesta, log = self._post()
         self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(len(registrar), 4)
+        self.assertEqual(len(registrar), 2)  # una llamada + un reintento
         cuerpo = respuesta.json()
         self.assertTrue(cuerpo["triaje_manual"])
         self.assertEqual(cuerpo["estado"], "Pendiente de aprobación humana")
@@ -461,6 +473,89 @@ class TestReintentosYTriajeManual(BaseAPITest):
         self.assertEqual(respuesta.json()["frontend"]["motivoTriajeManual"], "RuntimeError")
         self._sin_datos_sensibles(log)
         self.assertNotIn(_CLAVE_FALSA, respuesta.text)
+
+
+class TestPresupuestoDeEspera(BaseAPITest):
+    """El ciudadano nunca espera más de ~25 s: un reintento y tiempo límite por llamada."""
+
+    def _con_tiempos(self, limite: float, presupuesto: float, minimo: float) -> None:
+        for nombre, valor in (
+            ("_TIMEOUT_LLAMADA_S", limite),
+            ("_PRESUPUESTO_TOTAL_S", presupuesto),
+            ("_MINIMO_PARA_REINTENTAR_S", minimo),
+        ):
+            parche = patch.object(arco_service, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_configuracion_respeta_el_maximo_de_25_s(self) -> None:
+        self.assertLessEqual(arco_service._PRESUPUESTO_TOTAL_S, 25.0)
+        self.assertEqual(arco_service._MAX_INTENTOS, 2)  # una llamada + un reintento
+        self.assertTrue(2.0 <= arco_service._ESPERA_REINTENTO_S <= 3.0)
+        self.assertLess(arco_service._TIMEOUT_LLAMADA_S, arco_service._PRESUPUESTO_TOTAL_S)
+
+    def test_llamada_lenta_se_corta_y_pasa_a_triaje_manual(self) -> None:
+        registrar = self.parchear_llm_secuencia(_Lento(5.0), _Lento(5.0))
+        self._con_tiempos(limite=0.05, presupuesto=0.5, minimo=0.01)
+        inicio = time.monotonic()
+        with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+            respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        self.assertLess(time.monotonic() - inicio, 2.0)  # nunca espera los 5 s de la llamada
+        self.assertEqual(len(registrar), 2)
+        cuerpo = respuesta.json()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(cuerpo["triaje_manual"])
+        self.assertTrue(cuerpo["frontend"]["motivoTriajeManual"].startswith("TimeoutError"))
+        self.assertIn("intento 1/2 falló: TimeoutError", "\n".join(registro.output))
+
+    def test_no_reintenta_si_no_queda_presupuesto(self) -> None:
+        registrar = self.parchear_llm_secuencia(_Lento(5.0), analisis_fake())
+        self._con_tiempos(limite=0.2, presupuesto=0.25, minimo=0.1)
+        with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+            respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        self.assertEqual(len(registrar), 1)
+        self.assertTrue(respuesta.json()["triaje_manual"])
+        self.assertIn("sin más reintentos", "\n".join(registro.output))
+
+
+class TestRazonamientoConfigurable(BaseAPITest):
+    """GEMINI_THINKING_LEVEL decide cuánto razona el modelo; se lee en cada llamada."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        arco_service._nivel_razonamiento.cache_clear()
+
+    def _config_enviada(self) -> types.GenerateContentConfig:
+        registrar = self.parchear_llm()
+        self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        return registrar[-1]["config"]
+
+    def test_nivel_por_variable_de_entorno(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_THINKING_LEVEL": "low"}):
+            config = self._config_enviada()
+        self.assertEqual(config.thinking_config.thinking_level, types.ThinkingLevel.LOW)
+
+    def test_modelo_deja_el_valor_por_defecto_de_gemini(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_THINKING_LEVEL": "modelo"}):
+            self.assertIsNone(self._config_enviada().thinking_config)
+
+    def test_valor_invalido_avisa_y_usa_el_del_modelo(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_THINKING_LEVEL": "turbo"}), self.assertLogs(
+            "legalfactoria.llm", level="WARNING"
+        ) as registro:
+            config = self._config_enviada()
+        self.assertIsNone(config.thinking_config)
+        self.assertIn("GEMINI_THINKING_LEVEL='turbo'", "\n".join(registro.output))
+
+    def test_sin_variable_usa_el_nivel_por_defecto(self) -> None:
+        sin_variable = {k: v for k, v in os.environ.items() if k != "GEMINI_THINKING_LEVEL"}
+        with patch.dict(os.environ, sin_variable, clear=True):
+            config = self._config_enviada()
+        nivel = arco_service._nivel_razonamiento(arco_service._RAZONAMIENTO_POR_DEFECTO)
+        if nivel is None:
+            self.assertIsNone(config.thinking_config)
+        else:
+            self.assertEqual(config.thinking_config.thinking_level, nivel)
 
 
 class TestPlazos(BaseAPITest):

@@ -5,9 +5,11 @@ Solo procesa datos sintéticos.
 """
 
 import asyncio
+import functools
 import logging
 import os
 import re
+import time
 
 from dotenv import load_dotenv
 from google import genai
@@ -180,10 +182,45 @@ def _crear_cliente() -> genai.Client:
     return genai.Client(api_key=_obtener_api_key())
 
 
-_MAX_INTENTOS = 4
-# Backoff respetando la cuota free tier (5 req/min por modelo) y el
-# "retryDelay" que informa la API de Gemini en errores 429 (~44 s).
-_ESPERAS_SEGUNDOS = (5.0, 15.0, 45.0)
+# Razonamiento ("thinking") que se pide a Gemini, configurable con
+# GEMINI_THINKING_LEVEL: minimal, low, medium, high o "modelo" (su valor por defecto).
+# Experimento del 20-10-2026: "low" eliminó los ~800-1.100 tokens de razonamiento
+# por llamada, bajó la mediana de 32,3 s a 12,4 s y mantuvo la clasificación y el
+# marco legal correctos. gemini-3.8-flash rechaza "minimal" (HTTP 400).
+_NIVELES_RAZONAMIENTO = ("minimal", "low", "medium", "high")
+_RAZONAMIENTO_POR_DEFECTO = "low"
+
+
+@functools.lru_cache(maxsize=8)
+def _nivel_razonamiento(valor: str) -> types.ThinkingLevel | None:
+    if valor in ("", "modelo"):
+        return None
+    if valor not in _NIVELES_RAZONAMIENTO:
+        logger.warning(
+            "[llm] GEMINI_THINKING_LEVEL=%r no es válido; se usa el valor del modelo", valor
+        )
+        return None
+    return types.ThinkingLevel(valor.upper())
+
+
+def _config_razonamiento() -> types.ThinkingConfig | None:
+    """Nivel de razonamiento de la llamada; se lee del entorno en cada llamada."""
+    valor = os.getenv("GEMINI_THINKING_LEVEL", _RAZONAMIENTO_POR_DEFECTO)
+    nivel = _nivel_razonamiento(valor.strip().lower())
+    return None if nivel is None else types.ThinkingConfig(thinking_level=nivel)
+
+
+# Presupuesto de espera del ciudadano en POST /api/analizar-arco: el triaje IA
+# nunca lo hace esperar más de ~25 s. Una llamada + un reintento corto, cada una
+# con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
+# se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
+_PRESUPUESTO_TOTAL_S = 25.0
+# Medido el 20-10-2026 con razonamiento "low": respuestas de 6,4 a 43,5 s. Con 20 s
+# entra la mayoría; el reintento sirve para fallas rápidas (429/503 en ~1 s).
+_TIMEOUT_LLAMADA_S = 20.0
+_ESPERA_REINTENTO_S = 2.0
+_MAX_INTENTOS = 2
+_MINIMO_PARA_REINTENTAR_S = 5.0  # con menos tiempo, un reintento no alcanza a responder
 
 _MARCADORES_TRANSITORIOS = (
     "503",
@@ -197,6 +234,8 @@ _MARCADORES_TRANSITORIOS = (
 
 
 def _es_error_transitorio(exc: Exception) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
     texto = str(exc).upper()
     return any(marcador in texto for marcador in _MARCADORES_TRANSITORIOS)
 
@@ -306,31 +345,45 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
     El texto se sanea y se enmascara (PII minimizada) antes de viajar al LLM,
     delimitado como dato no confiable; la salida se revalida contra
     inyecciones antes de devolverse. Devuelve el análisis y la lista de tipos
-    de PII protegidos en la entrada. Reintenta ante errores transitorios
-    (503/429/timeout).
+    de PII protegidos en la entrada. Ante un error transitorio (503/429/
+    timeout) reintenta una vez, sin pasar del presupuesto de ~25 s.
     """
     cliente = _crear_cliente()
     texto_llm, pii_protegida = _preparar_para_llm(texto)
     contenido_base = _envolver_para_llm(texto_llm)
     contenido = contenido_base
     rechazos_inyeccion = 0
+    inicio = time.monotonic()
+
+    def restante() -> float:
+        return _PRESUPUESTO_TOTAL_S - (time.monotonic() - inicio)
+
     for intento in range(_MAX_INTENTOS):
+        limite = min(_TIMEOUT_LLAMADA_S, restante())
         try:
-            respuesta = await cliente.aio.models.generate_content(
-                model=MODELO,
-                contents=contenido,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    response_mime_type="application/json",
-                    response_schema=AnalisisIA,
+            respuesta = await asyncio.wait_for(
+                cliente.aio.models.generate_content(
+                    model=MODELO,
+                    contents=contenido,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        response_mime_type="application/json",
+                        response_schema=AnalisisIA,
+                        thinking_config=_config_razonamiento(),
+                    ),
                 ),
+                timeout=limite,
             )
         except APIKeyNoDisponibleError:
             raise
         except Exception as exc:  # noqa: BLE001 - se traduce a error controlado arriba
-            motivo = describir_error(exc)
+            if isinstance(exc, TimeoutError):
+                motivo = f"TimeoutError: sin respuesta en {limite:.0f} s"
+            else:
+                motivo = describir_error(exc)
             ultimo = intento == _MAX_INTENTOS - 1
-            if ultimo or not _es_error_transitorio(exc):
+            sin_tiempo = restante() - _ESPERA_REINTENTO_S < _MINIMO_PARA_REINTENTAR_S
+            if ultimo or sin_tiempo or not _es_error_transitorio(exc):
                 logger.warning(
                     "[llm] intento %d/%d falló: %s; sin más reintentos",
                     intento + 1, _MAX_INTENTOS, motivo,
@@ -339,12 +392,11 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
                     f"El modelo {MODELO} no respondió correctamente ({motivo}).",
                     motivo=motivo,
                 ) from exc
-            espera = _ESPERAS_SEGUNDOS[intento]
             logger.warning(
                 "[llm] intento %d/%d falló: %s; reintento en %.0f s",
-                intento + 1, _MAX_INTENTOS, motivo, espera,
+                intento + 1, _MAX_INTENTOS, motivo, _ESPERA_REINTENTO_S,
             )
-            await asyncio.sleep(espera)
+            await asyncio.sleep(_ESPERA_REINTENTO_S)
             continue
 
         analisis: AnalisisIA | None = getattr(respuesta, "parsed", None)
@@ -354,12 +406,13 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
                 return analisis, pii_protegida
             except ErrorLLM as exc:
                 rechazos_inyeccion += 1
-                if rechazos_inyeccion >= _MAX_RECHAZOS_INYECCION:
+                sin_tiempo = restante() - _ESPERA_REINTENTO_S < _MINIMO_PARA_REINTENTAR_S
+                if rechazos_inyeccion >= _MAX_RECHAZOS_INYECCION or sin_tiempo:
                     logger.warning("[llm] %s; sin más reintentos", exc.motivo)
                     raise
                 logger.warning("[llm] %s; reintento con nota de seguridad", exc.motivo)
                 contenido = contenido_base + _NOTA_SEGURIDAD
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(_ESPERA_REINTENTO_S)
                 continue
         raise ErrorLLM(
             f"El modelo {MODELO} no devolvió un JSON válido para AnalisisIA.",
