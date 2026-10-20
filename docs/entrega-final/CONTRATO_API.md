@@ -17,7 +17,7 @@ export interface PlazoLegal {
 }
 
 export type EventoBitacoraTipo =
-  | 'recibida' | 'pii_enmascarada' | 'triaje_ia' | 'aprobada' | 'rechazada' | 'reabierta';
+  | 'recibida' | 'pii_enmascarada' | 'triaje_ia' | 'triaje_manual' | 'aprobada' | 'rechazada' | 'reabierta';
 
 export interface EventoBitacora {
   evento: EventoBitacoraTipo;
@@ -31,7 +31,11 @@ borradorOriginalIA?: string;         // borrador tal cual lo generó la IA (inmu
 editadoPorOficial?: boolean | null;  // null si pendiente
 plazo?: PlazoLegal;
 bitacora?: EventoBitacora[];         // orden cronológico
+triajeManual?: boolean;              // true si el LLM no respondió: la solicitud espera triaje del Oficial (§6)
+motivoTriajeManual?: string | null;  // tipo de error y código HTTP, ej. "ServerError HTTP 503 UNAVAILABLE"
 ```
+
+- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`.
 
 - `borradorResolucion` (existente) = borrador **vigente/final**. El campo raíz `borrador_resolucion` se mantiene sincronizado.
 - Mapeo de artículos (`tipoDerecho` → `plazo.articulo`): acceso → Art. 5 · rectificacion → Art. 6 ·
@@ -56,6 +60,7 @@ bitacora?: EventoBitacora[];         // orden cronológico
 | `pendiente` → `aprobada` con `borrador_resolucion` | 200 · ese texto pasa a vigente; `editadoPorOficial` = texto ≠ `borradorOriginalIA`; `borradorOriginalIA` intacto |
 | `pendiente` → `rechazada` | 200 · `editadoPorOficial: false` |
 | `borrador_resolucion` con estado ≠ `aprobada`, o fuera de 50–4.000 caracteres | 422 |
+| `pendiente` → `aprobada` de una solicitud con `triajeManual: true`, sin `borrador_resolucion` o con el texto fijo | **422** (el Oficial debe redactar la resolución) |
 | `aprobada`/`rechazada` → `aprobada`/`rechazada` | **409** (acta inmutable) |
 | `aprobada`/`rechazada` → `pendiente` | 200 · evento `reabierta`; `resueltoEn` y `editadoPorOficial` → `null`; **conserva el último borrador vigente** (editado o no); `borradorOriginalIA` intacto |
 | id inexistente | 404 |
@@ -94,7 +99,24 @@ Deploy (detalle en `PLAN.md` F5): Render arranca con
 `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` en **un solo proceso**,
 y Vercel usa `vercel.json` con rewrite de todas las rutas a `/index.html`.
 
-## 6. Ejemplo (sintético) del bloque `frontend`
+## 6. Triaje manual (el LLM no responde)
+`POST /api/analizar-arco` **nunca** responde 500/502/503 por una falla de Gemini (caída, cuota 429, timeout,
+API key ausente, JSON inválido o salida rechazada por posible inyección). Responde **200** y registra la solicitud:
+
+| Campo | Valor |
+|---|---|
+| `estado` / `frontend.estado` | `"Pendiente de aprobación humana"` / `pendiente` |
+| `triaje_manual` / `frontend.triajeManual` | `true` |
+| `tipo_derecho` / `frontend.tipoDerecho` | `null` (sin clasificar) |
+| `urgencia` / `frontend.urgencia` | `Alta` / `alta`: precaución hasta la revisión humana |
+| `justificacion_urgencia`, `resumen_ia`, `borrador_resolucion` | textos fijos que explican que no hubo triaje automático |
+| `motivo_triaje_manual` / `frontend.motivoTriajeManual` | tipo de error y código HTTP; nunca el mensaje del proveedor ni datos del ciudadano |
+| `pii_protegida` / `frontend.piiProtegida` | tipos de PII detectados en el texto |
+
+Los reintentos ante errores transitorios quedan en el log del backend, por ejemplo
+`[llm] intento 1/4 falló: ServerError HTTP 503 UNAVAILABLE; reintento en 5 s`.
+
+## 7. Ejemplo (sintético) del bloque `frontend`
 ```json
 {
   "id": "SOL-001",
