@@ -89,6 +89,7 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 |---|---|---|---|---|
 | `GOOGLE_API_KEY` / `GEMINI_API_KEY` | backend | — | en cada llamada al LLM | existente |
 | `GOOGLE_GENAI_MODEL` | backend | `gemini-3.8-flash` | al importar | existente; verificar con `/verificar-modelo` |
+| `GEMINI_THINKING_LEVEL` | backend | `low` | en cada llamada al LLM | razonamiento del modelo: `low`, `medium`, `high` o `modelo` |
 | `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | al arrancar | existente; orígenes CORS separados por coma |
 | `ADMIN_TOKEN` | backend | vacío → 503 | **en cada request** | token del Oficial |
 | `DEMO_MODE` | backend | `false` | **en cada request** | habilita `/api/demo/reset` |
@@ -101,7 +102,11 @@ y Vercel usa `vercel.json` con rewrite de todas las rutas a `/index.html`.
 
 ## 6. Triaje manual (el LLM no responde)
 `POST /api/analizar-arco` **nunca** responde 500/502/503 por una falla de Gemini (caída, cuota 429, timeout,
-API key ausente, JSON inválido o salida rechazada por posible inyección). Responde **200** y registra la solicitud:
+API key ausente, JSON inválido o salida rechazada por posible inyección). Responde **200** y registra la solicitud.
+
+> **Único cambio de tipo en un campo existente:** `tipoDerecho` (y su espejo `tipo_derecho` en la raíz)
+> pasa de `string` a `string | null`, y es `null` **solo** cuando `triajeManual` es `true`. Ningún otro
+> campo existente cambió de tipo ni se volvió nullable; los campos nuevos (§1) son todos opcionales.
 
 | Campo | Valor |
 |---|---|
@@ -115,8 +120,9 @@ API key ausente, JSON inválido o salida rechazada por posible inyección). Resp
 | `frontend.borradorOriginalIA` | `null`: no hubo borrador de la IA; para aprobar hay que redactar la resolución (§2) |
 | `frontend.bitacora` | `recibida` → `pii_enmascarada` (si aplica) → `triaje_manual` con el motivo |
 
-Los reintentos ante errores transitorios quedan en el log del backend, por ejemplo
-`[llm] intento 1/4 falló: ServerError HTTP 503 UNAVAILABLE; reintento en 5 s`.
+**Tiempo máximo de espera del ciudadano: ~25 s.** Una llamada al modelo más, a lo sumo, un reintento tras
+2 s, cada una con tiempo límite; si no alcanza, la solicitud entra con triaje manual. Los reintentos quedan en
+el log del backend, por ejemplo `[llm] intento 1/2 falló: ServerError HTTP 503 UNAVAILABLE; reintento en 2 s`.
 
 ## 7. Ejemplo (sintético) del bloque `frontend`
 ```json
