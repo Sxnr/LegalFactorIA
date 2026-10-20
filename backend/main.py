@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Path, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import arco_service
-from schemas import AnalizarRequest, ActualizarEstadoRequest, RespuestaAnalisis
+from schemas import AnalizarRequest, ActualizarEstadoRequest, RespuestaAnalisis, ahora_iso
 
 load_dotenv()
 
@@ -150,16 +150,22 @@ async def analizar_arco(
             ),
             headers={"Retry-After": str(limitador.ventana_s)},
         )
+    # Fecha de ingreso (desde ella corre el plazo legal), antes de esperar al LLM.
+    recibida_en = ahora_iso()
     try:
         analisis, pii_protegida = await arco_service.analizar_texto(payload.texto)
     except Exception as exc:  # noqa: BLE001 - ninguna falla del LLM deja fuera la solicitud
         motivo = arco_service.describir_error(exc)
-        registrada = arco_service.almacen.agregar_triaje_manual(payload.texto, motivo)
+        registrada = arco_service.almacen.agregar_triaje_manual(
+            payload.texto, motivo, creado_en=recibida_en
+        )
         arco_service.logger.warning(
             "[llm] %s registrada con triaje manual: %s", registrada.id, motivo
         )
         return registrada
-    return arco_service.almacen.agregar(payload.texto, analisis, pii_protegida)
+    return arco_service.almacen.agregar(
+        payload.texto, analisis, pii_protegida, creado_en=recibida_en
+    )
 
 
 @app.get(
@@ -181,10 +187,21 @@ def actualizar_estado_solicitud(
     solicitud_id: Annotated[str, Path(description="Id de la solicitud, ej. SOL-001")],
     payload: ActualizarEstadoRequest,
 ) -> RespuestaAnalisis:
-    """Actualiza el estado de una solicitud (aprobada/rechazada/pendiente)."""
-    actualizada = arco_service.almacen.actualizar_estado(
-        solicitud_id, payload.estado
-    )
+    """Decisión del Oficial: aprobar (con borrador editado opcional), rechazar o reabrir.
+
+    409 si la solicitud ya estaba resuelta; 422 si es un triaje manual y se
+    intenta aprobar sin redactar la resolución.
+    """
+    try:
+        actualizada = arco_service.almacen.actualizar_estado(
+            solicitud_id, payload.estado, payload.borrador_resolucion
+        )
+    except arco_service.TransicionInvalida as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except arco_service.BorradorRequerido as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     if actualizada is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -8,7 +8,10 @@ Cubre los controles del diagnóstico intermedio:
 - ciclo human-in-the-loop del endpoint PATCH;
 - rate limit por IP (429 en la 11.ª petición);
 - marco legal corregido (30 días corridos, UTM, arts. 5 a 9 / 11) en el
-  prompt, el esquema que ve el LLM y las semillas de la demo.
+  prompt, el esquema que ve el LLM y las semillas de la demo;
+- reintentos registrados sin datos sensibles y triaje manual si Gemini falla;
+- plazo legal en hora de Chile, edición humana del borrador, bitácora y
+  transiciones de estado (409 / 422).
 
 El cliente del LLM se reemplaza por un doble de prueba: la suite nunca
 consume cuota de Gemini ni requiere GOOGLE_API_KEY.
@@ -23,6 +26,7 @@ import asyncio
 import logging
 import re
 import warnings
+from datetime import datetime, timezone
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
@@ -37,13 +41,14 @@ from google.genai import errors  # noqa: E402
 
 import arco_service  # noqa: E402
 import main  # noqa: E402
+import plazos  # noqa: E402
 from arco_service import (  # noqa: E402
     AlmacenSolicitudes,
     APIKeyNoDisponibleError,
     ErrorLLM,
     sanitizar_pii,
 )
-from schemas import AnalisisIA  # noqa: E402
+from schemas import BORRADOR_TRIAJE_MANUAL, AnalisisIA  # noqa: E402
 
 # Los avisos del LLM se verifican con assertLogs; fuera de eso, no ensucian la salida.
 logging.getLogger("legalfactoria").addHandler(logging.NullHandler())
@@ -456,6 +461,147 @@ class TestReintentosYTriajeManual(BaseAPITest):
         self.assertEqual(respuesta.json()["frontend"]["motivoTriajeManual"], "RuntimeError")
         self._sin_datos_sensibles(log)
         self.assertNotIn(_CLAVE_FALSA, respuesta.text)
+
+
+class TestPlazos(BaseAPITest):
+    """Plazo legal calculado por código, contado en el calendario de Chile."""
+
+    def test_articulo_segun_el_derecho(self) -> None:
+        creado = "2026-10-01T15:00:00Z"
+        self.assertTrue(plazos.calcular_plazo(creado, "acceso")["articulo"].startswith("Art. 5 "))
+        self.assertTrue(plazos.calcular_plazo(creado, "portabilidad")["articulo"].startswith("Art. 9 "))
+        # Sin clasificar (triaje manual): se cita el artículo del plazo.
+        self.assertTrue(plazos.calcular_plazo(creado, None)["articulo"].startswith("Art. 11 "))
+
+    def test_plazo_se_cuenta_en_hora_de_chile(self) -> None:
+        # 02:30 UTC del 1-10 son las 23:30 del 30-09 en Santiago: ese es el día de ingreso.
+        creado = "2026-10-01T02:30:00Z"
+        ahora = datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)
+        plazo = plazos.calcular_plazo(creado, "acceso", ahora=ahora)
+        self.assertEqual(plazo["diasRestantes"], 10)  # contando en UTC darían 11
+        self.assertEqual(plazo["venceEl"], "2026-10-30T23:59:59-03:00")
+        # 01:00 UTC del 21-10 todavía es el 20-10 en Chile.
+        noche = datetime(2026, 10, 21, 1, 0, tzinfo=timezone.utc)
+        self.assertEqual(plazos.calcular_plazo(creado, "acceso", ahora=noche)["diasRestantes"], 10)
+
+    def test_plazo_vencido_es_negativo(self) -> None:
+        ahora = datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)
+        plazo = plazos.calcular_plazo("2026-09-01T15:00:00Z", "oposicion", ahora=ahora)
+        self.assertEqual(plazo["diasRestantes"], -19)
+
+    def test_hace_dias_cruza_el_cambio_de_hora_sin_correr_la_fecha(self) -> None:
+        # 20-09 00:30 en Chile (UTC-3) menos 27 días = 24-08 00:30 (UTC-4): mismo reloj.
+        ahora = datetime(2026, 9, 20, 3, 30, tzinfo=timezone.utc)
+        self.assertEqual(plazos.hace_dias(27, ahora=ahora), "2026-08-24T04:30:00Z")
+
+    def test_semillas_muestran_rojo_ambar_y_holgado(self) -> None:
+        cuerpo = self.api.get("/api/solicitudes").json()
+        restantes = [s["frontend"]["plazo"]["diasRestantes"] for s in cuerpo]
+        self.assertEqual(restantes, [3, 8, 28])
+        self.assertEqual(cuerpo[0]["frontend"]["plazo"]["diasCorridos"], 30)
+
+
+_BORRADOR_EDITADO = (
+    "Se acoge el derecho de acceso. El responsable entregará la información "
+    "solicitada dentro de 30 días corridos, en formato electrónico."
+)
+
+
+class TestEdicionYBitacora(BaseAPITest):
+    """El Oficial edita y firma; la bitácora deja la huella de cada paso."""
+
+    def _patch(self, solicitud_id: str, **cuerpo):
+        return self.api.patch(f"/api/solicitudes/{solicitud_id}/estado", json=cuerpo)
+
+    def test_aprobar_sin_edicion(self) -> None:
+        respuesta = self._patch("SOL-001", estado="aprobada")
+        self.assertEqual(respuesta.status_code, 200)
+        vista = respuesta.json()["frontend"]
+        self.assertFalse(vista["editadoPorOficial"])
+        self.assertIsNotNone(vista["resueltoEn"])
+        self.assertEqual(vista["borradorResolucion"], vista["borradorOriginalIA"])
+        self.assertEqual(vista["bitacora"][-1]["evento"], "aprobada")
+        self.assertEqual(vista["bitacora"][-1]["detalle"], "Sin edición")
+
+    def test_aprobar_con_edicion_conserva_el_original_de_la_ia(self) -> None:
+        original = self.api.get("/api/solicitudes").json()[0]["frontend"]["borradorResolucion"]
+        cuerpo = self._patch(
+            "SOL-001", estado="aprobada", borrador_resolucion=_BORRADOR_EDITADO
+        ).json()
+        vista = cuerpo["frontend"]
+        self.assertTrue(vista["editadoPorOficial"])
+        self.assertEqual(vista["borradorResolucion"], _BORRADOR_EDITADO)
+        self.assertEqual(cuerpo["borrador_resolucion"], _BORRADOR_EDITADO)
+        self.assertEqual(vista["borradorOriginalIA"], original)
+        self.assertEqual(vista["bitacora"][-1]["detalle"], "Editada por Oficial")
+
+    def test_borrador_solo_al_aprobar_y_con_largo_valido(self) -> None:
+        rechazo_con_borrador = self._patch(
+            "SOL-001", estado="rechazada", borrador_resolucion=_BORRADOR_EDITADO
+        )
+        self.assertEqual(rechazo_con_borrador.status_code, 422)
+        corto = self._patch("SOL-001", estado="aprobada", borrador_resolucion="muy corto")
+        self.assertEqual(corto.status_code, 422)
+        largo = self._patch("SOL-001", estado="aprobada", borrador_resolucion="x" * 4001)
+        self.assertEqual(largo.status_code, 422)
+        # Ninguno de esos intentos cambió la solicitud.
+        self.assertEqual(self.api.get("/api/solicitudes").json()[0]["frontend"]["estado"], "pendiente")
+
+    def test_borrador_se_sanea_de_caracteres_de_control(self) -> None:
+        respuesta = self._patch(
+            "SOL-001", estado="aprobada", borrador_resolucion=_BORRADOR_EDITADO + "\x00\x1b"
+        )
+        self.assertEqual(respuesta.json()["frontend"]["borradorResolucion"], _BORRADOR_EDITADO)
+
+    def test_resolver_dos_veces_es_409(self) -> None:
+        self._patch("SOL-001", estado="aprobada")
+        self.assertEqual(self._patch("SOL-001", estado="rechazada").status_code, 409)
+        self.assertEqual(self._patch("SOL-001", estado="aprobada").status_code, 409)
+
+    def test_reabrir_conserva_el_borrador_editado(self) -> None:
+        self._patch("SOL-001", estado="aprobada", borrador_resolucion=_BORRADOR_EDITADO)
+        reabierta = self._patch("SOL-001", estado="pendiente").json()["frontend"]
+        self.assertIsNone(reabierta["resueltoEn"])
+        self.assertIsNone(reabierta["editadoPorOficial"])
+        self.assertEqual(reabierta["borradorResolucion"], _BORRADOR_EDITADO)
+        self.assertEqual(reabierta["bitacora"][-1]["evento"], "reabierta")
+        # Reaprobar sin enviar borrador aprueba el vigente: sigue siendo una edición.
+        reaprobada = self._patch("SOL-001", estado="aprobada").json()["frontend"]
+        self.assertTrue(reaprobada["editadoPorOficial"])
+        self.assertEqual(reaprobada["borradorResolucion"], _BORRADOR_EDITADO)
+        eventos = [e["evento"] for e in reaprobada["bitacora"]]
+        self.assertEqual(eventos[-3:], ["aprobada", "reabierta", "aprobada"])
+
+    def test_bitacora_inicial_de_semilla_y_de_solicitud_nueva(self) -> None:
+        semilla = self.api.get("/api/solicitudes").json()[0]["frontend"]
+        self.assertEqual([e["evento"] for e in semilla["bitacora"]], ["recibida", "triaje_ia"])
+        self.parchear_llm()
+        nueva = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO}).json()
+        eventos = nueva["frontend"]["bitacora"]
+        self.assertEqual([e["evento"] for e in eventos], ["recibida", "pii_enmascarada", "triaje_ia"])
+        self.assertEqual(eventos[0]["en"], nueva["createdAt"])
+        self.assertEqual(eventos[1]["detalle"], "EMAIL")
+        self.assertEqual(eventos[2]["detalle"], arco_service.MODELO)
+
+    def test_triaje_manual_exige_redactar_la_resolucion(self) -> None:
+        self.parchear_llm_secuencia(error_gemini(errors.ClientError, 400, "INVALID_ARGUMENT"))
+        with self.assertLogs("legalfactoria.llm", level="WARNING"):
+            manual = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO}).json()
+        vista = manual["frontend"]
+        self.assertIsNone(vista["borradorOriginalIA"])
+        self.assertEqual(vista["bitacora"][-1]["evento"], "triaje_manual")
+        self.assertTrue(vista["plazo"]["articulo"].startswith("Art. 11 "))
+        solicitud_id = manual["id"]
+        self.assertEqual(self._patch(solicitud_id, estado="aprobada").status_code, 422)
+        con_texto_fijo = self._patch(
+            solicitud_id, estado="aprobada", borrador_resolucion=BORRADOR_TRIAJE_MANUAL
+        )
+        self.assertEqual(con_texto_fijo.status_code, 422)
+        aprobada = self._patch(
+            solicitud_id, estado="aprobada", borrador_resolucion=_BORRADOR_EDITADO
+        ).json()["frontend"]
+        self.assertEqual(aprobada["estado"], "aprobada")
+        self.assertTrue(aprobada["editadoPorOficial"])
 
 
 class TestContenidoLegal(TestCase):

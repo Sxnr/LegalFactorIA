@@ -13,11 +13,17 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from plazos import calcular_plazo, hace_dias
 from schemas import (
+    BORRADOR_TRIAJE_MANUAL,
     ESTADO_LEGAL,
     AnalisisIA,
     EstadoSolicitud,
+    EventoBitacora,
+    PlazoLegal,
     RespuestaAnalisis,
+    TipoEventoBitacora,
+    ahora_iso,
     construir_respuesta,
     construir_respuesta_triaje_manual,
 )
@@ -366,6 +372,20 @@ async def analizar_texto(texto: str) -> tuple[AnalisisIA, list[str]]:
     )
 
 
+class TransicionInvalida(RuntimeError):
+    """Se intentó resolver una solicitud ya resuelta: el acta es inmutable (409)."""
+
+
+class BorradorRequerido(ValueError):
+    """Se intentó aprobar un triaje manual sin redactar la resolución (422)."""
+
+
+def _refrescar_plazo(solicitud: RespuestaAnalisis) -> None:
+    """Recalcula el plazo: los días restantes cambian con el calendario."""
+    vista = solicitud.frontend
+    vista.plazo = PlazoLegal(**calcular_plazo(vista.createdAt, vista.tipoDerecho))
+
+
 class AlmacenSolicitudes:
     """Almacén en memoria de las solicitudes clasificadas (demo de un día)."""
 
@@ -373,62 +393,131 @@ class AlmacenSolicitudes:
         self._solicitudes: list[RespuestaAnalisis] = []
         self._contador = 0
 
+    def _siguiente_id(self) -> str:
+        self._contador += 1
+        return f"SOL-{self._contador:03d}"
+
     def agregar(
         self,
         texto: str,
         analisis: AnalisisIA,
         pii_protegida: list[str] | None = None,
+        creado_en: str | None = None,
+        triado_en: str | None = None,
+        detalle_triaje: str | None = None,
     ) -> RespuestaAnalisis:
         """Registra una solicitud clasificada.
 
         `texto` es el ORIGINAL del ciudadano (dueña la empresa, controlador
         de datos); `pii_protegida` lista los tipos de PII que NO viajaron al
-        LLM (minimización).
+        LLM (minimización). `creado_en` es la fecha de ingreso: desde ella
+        corre el plazo legal.
         """
-        self._contador += 1
         respuesta = construir_respuesta(
-            id_solicitud=f"SOL-{self._contador:03d}",
+            id_solicitud=self._siguiente_id(),
             texto=texto,
             analisis=analisis,
             pii_protegida=pii_protegida or [],
+            creado_en=creado_en,
+            triado_en=triado_en,
+            detalle_triaje=detalle_triaje or MODELO,
         )
         self._solicitudes.append(respuesta)
         return respuesta
 
-    def agregar_triaje_manual(self, texto: str, motivo: str) -> RespuestaAnalisis:
+    def agregar_triaje_manual(
+        self, texto: str, motivo: str, creado_en: str | None = None
+    ) -> RespuestaAnalisis:
         """Registra una solicitud cuyo triaje IA falló: ninguna se pierde.
 
         Entra `pendiente`, con prioridad Alta por precaución y sin clasificar,
         para que el Oficial haga el triaje. `motivo` no lleva datos sensibles.
         """
-        self._contador += 1
         _, pii_protegida = _preparar_para_llm(texto)
         respuesta = construir_respuesta_triaje_manual(
-            id_solicitud=f"SOL-{self._contador:03d}",
+            id_solicitud=self._siguiente_id(),
             texto=texto,
             motivo=motivo,
             pii_protegida=pii_protegida,
+            creado_en=creado_en,
         )
         self._solicitudes.append(respuesta)
         return respuesta
 
     def listar(self) -> list[RespuestaAnalisis]:
+        """Todas las solicitudes, con el plazo recalculado a la fecha de hoy."""
+        for solicitud in self._solicitudes:
+            _refrescar_plazo(solicitud)
         return list(self._solicitudes)
 
+    def reiniciar(self) -> None:
+        """Vacía el almacén y reinicia los folios (reset de la demo)."""
+        self._solicitudes.clear()
+        self._contador = 0
+
     def actualizar_estado(
-        self, solicitud_id: str, estado: EstadoSolicitud
+        self,
+        solicitud_id: str,
+        estado: EstadoSolicitud,
+        borrador: str | None = None,
     ) -> RespuestaAnalisis | None:
-        """Actualiza el estado de flujo (human-in-the-loop) de una solicitud.
+        """Aplica la decisión del Oficial (human-in-the-loop) y la registra.
+
+        - pendiente → aprobada/rechazada: fija `resueltoEn`; al aprobar sin
+          `borrador` se aprueba el borrador vigente.
+        - resuelta → resuelta: `TransicionInvalida` (el acta es inmutable).
+        - resuelta → pendiente: reabre y conserva el último borrador vigente.
+        - Un triaje manual no se aprueba sin una resolución redactada.
 
         Sincroniza `frontend.estado` (contrato React) y el campo legal
         `estado` (literal exigido por el skill hasta que un humano decide).
         """
-        for solicitud in self._solicitudes:
-            if solicitud.id == solicitud_id:
-                solicitud.frontend.estado = estado.value
-                solicitud.estado = ESTADO_LEGAL[estado]
-                return solicitud
-        return None
+        solicitud = next((s for s in self._solicitudes if s.id == solicitud_id), None)
+        if solicitud is None:
+            return None
+        vista = solicitud.frontend
+        actual = EstadoSolicitud(vista.estado)
+        momento = ahora_iso()
+        if estado is EstadoSolicitud.PENDIENTE:
+            if actual is not EstadoSolicitud.PENDIENTE:
+                vista.resueltoEn = None
+                vista.editadoPorOficial = None
+                vista.bitacora.append(
+                    EventoBitacora(
+                        evento=TipoEventoBitacora.REABIERTA,
+                        en=momento,
+                        detalle="se conserva el último borrador",
+                    )
+                )
+        else:
+            if actual is not EstadoSolicitud.PENDIENTE:
+                raise TransicionInvalida(
+                    f"La solicitud {solicitud_id} ya está {actual.value} y su acta es "
+                    "inmutable. Reábrala (estado pendiente) antes de resolverla de nuevo."
+                )
+            detalle = None
+            if estado is EstadoSolicitud.APROBADA:
+                final = vista.borradorResolucion if borrador is None else borrador
+                if solicitud.triaje_manual and final.strip() == BORRADOR_TRIAJE_MANUAL.strip():
+                    raise BorradorRequerido(
+                        f"La solicitud {solicitud_id} entró sin triaje de la IA: redacte "
+                        "la resolución en borrador_resolucion antes de aprobarla."
+                    )
+                original = vista.borradorOriginalIA
+                vista.editadoPorOficial = original is None or final.strip() != original.strip()
+                vista.borradorResolucion = final
+                solicitud.borrador_resolucion = final
+                detalle = "Editada por Oficial" if vista.editadoPorOficial else "Sin edición"
+                evento = TipoEventoBitacora.APROBADA
+            else:
+                vista.editadoPorOficial = False
+                evento = TipoEventoBitacora.RECHAZADA
+            vista.resueltoEn = momento
+            vista.bitacora.append(EventoBitacora(evento=evento, en=momento, detalle=detalle))
+        vista.estado = estado.value
+        solicitud.estado = ESTADO_LEGAL[estado]
+        _refrescar_plazo(solicitud)
+        return solicitud
 
 
 almacen = AlmacenSolicitudes()
@@ -530,9 +619,21 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
 ]
 
 
+# Días desde el ingreso de cada semilla: el semáforo de plazo de la demo muestra
+# un caso rojo (quedan 3 días), uno ámbar (quedan 8) y uno holgado (quedan 28).
+_DIAS_DESDE_INGRESO_SEMILLAS = (27, 22, 2)
+
+
 def sembrar_almacen() -> None:
     """Precarga el almacén con las 3 solicitudes sintéticas de la demo."""
     if almacen.listar():
         return
-    for texto, analisis in SEMILLA_DEMO:
-        almacen.agregar(texto, analisis)
+    for (texto, analisis), dias in zip(SEMILLA_DEMO, _DIAS_DESDE_INGRESO_SEMILLAS, strict=True):
+        ingreso = hace_dias(dias)
+        almacen.agregar(
+            texto,
+            analisis,
+            creado_en=ingreso,
+            triado_en=ingreso,
+            detalle_triaje="semilla sintética de la demo",
+        )

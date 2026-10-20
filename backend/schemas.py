@@ -10,7 +10,16 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from plazos import calcular_plazo
 
 ESTADO_HUMANO = "Pendiente de aprobación humana"
 
@@ -77,6 +86,35 @@ class AnalisisIA(BaseModel):
     )
 
 
+class PlazoLegal(BaseModel):
+    """Plazo de respuesta calculado por `plazos.calcular_plazo` (nunca por el LLM)."""
+
+    diasCorridos: int
+    articulo: str
+    articuloPlazo: str
+    venceEl: str
+    diasRestantes: int
+    prorrogableDias: int
+
+
+class TipoEventoBitacora(str, Enum):
+    RECIBIDA = "recibida"
+    PII_ENMASCARADA = "pii_enmascarada"
+    TRIAJE_IA = "triaje_ia"
+    TRIAJE_MANUAL = "triaje_manual"
+    APROBADA = "aprobada"
+    RECHAZADA = "rechazada"
+    REABIERTA = "reabierta"
+
+
+class EventoBitacora(BaseModel):
+    """Un paso del expediente (trazabilidad del human-in-the-loop)."""
+
+    evento: TipoEventoBitacora
+    en: str
+    detalle: str | None = None
+
+
 class VistaFrontend(BaseModel):
     """Adaptador al contrato de datos del frontend React (src/lib/types.ts).
 
@@ -98,6 +136,12 @@ class VistaFrontend(BaseModel):
     )
     triajeManual: bool = False
     motivoTriajeManual: str | None = None
+    # Auditoría (CONTRATO_API.md §1): firma humana, borrador de la IA y plazo.
+    resueltoEn: str | None = None
+    borradorOriginalIA: str | None = None
+    editadoPorOficial: bool | None = None
+    plazo: PlazoLegal | None = None
+    bitacora: list[EventoBitacora] = Field(default_factory=list)
 
 
 class RespuestaAnalisis(BaseModel):
@@ -168,9 +212,33 @@ class ActualizarEstadoRequest(BaseModel):
     """Cuerpo del PATCH /api/solicitudes/{id}/estado."""
 
     estado: EstadoSolicitud
+    borrador_resolucion: str | None = Field(
+        default=None,
+        min_length=50,
+        max_length=4000,
+        description="Texto final redactado o editado por el Oficial (solo al aprobar).",
+    )
+
+    @field_validator("borrador_resolucion", mode="before")
+    @classmethod
+    def _sanear_borrador(cls, valor: object) -> object:
+        """Quita caracteres de control (igual que con el texto del ciudadano)."""
+        if not isinstance(valor, str):
+            return valor
+        limpio = "".join(
+            caracter if caracter.isprintable() or caracter in "\n\t" else " "
+            for caracter in valor
+        )
+        return limpio.strip()
+
+    @model_validator(mode="after")
+    def _borrador_solo_al_aprobar(self) -> "ActualizarEstadoRequest":
+        if self.borrador_resolucion is not None and self.estado is not EstadoSolicitud.APROBADA:
+            raise ValueError("borrador_resolucion solo se acepta al aprobar la solicitud.")
+        return self
 
 
-def _iso_now() -> str:
+def ahora_iso() -> str:
     return (
         datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     )
@@ -191,19 +259,50 @@ _MAPEO_URGENCIA_FRONTEND = {
 }
 
 
+def _bitacora_inicial(
+    recibida_en: str, pii: list[str], triaje: EventoBitacora
+) -> list[EventoBitacora]:
+    """Recepción → PII enmascarada (si la hubo) → triaje (IA o manual)."""
+    eventos = [EventoBitacora(evento=TipoEventoBitacora.RECIBIDA, en=recibida_en)]
+    if pii:
+        eventos.append(
+            EventoBitacora(
+                evento=TipoEventoBitacora.PII_ENMASCARADA,
+                en=recibida_en,
+                detalle=" · ".join(pii),
+            )
+        )
+    eventos.append(triaje)
+    return eventos
+
+
 def construir_respuesta(
     id_solicitud: str,
     texto: str,
     analisis: AnalisisIA,
     pii_protegida: list[str] | None = None,
+    creado_en: str | None = None,
+    triado_en: str | None = None,
+    detalle_triaje: str | None = None,
 ) -> RespuestaAnalisis:
-    """Compone la respuesta legal + el bloque adaptado al frontend."""
-    fecha = _iso_now()
+    """Compone la respuesta legal + el bloque adaptado al frontend.
+
+    `creado_en` es la fecha de ingreso (por defecto, ahora): desde ella corre
+    el plazo legal. `triado_en` y `detalle_triaje` (p. ej. el modelo usado)
+    quedan en la bitácora.
+    """
+    fecha = creado_en or ahora_iso()
     tipos = list(pii_protegida or [])
+    tipo_frontend = _MAPEO_TIPO_FRONTEND[analisis.tipo_derecho.value]
+    triaje = EventoBitacora(
+        evento=TipoEventoBitacora.TRIAJE_IA,
+        en=triado_en or ahora_iso(),
+        detalle=detalle_triaje,
+    )
     vista = VistaFrontend(
         id=id_solicitud,
         textoLibre=texto,
-        tipoDerecho=_MAPEO_TIPO_FRONTEND[analisis.tipo_derecho.value],
+        tipoDerecho=tipo_frontend,
         urgencia=_MAPEO_URGENCIA_FRONTEND[analisis.urgencia.value],
         justificacionUrgencia=analisis.justificacion_urgencia,
         resumen=analisis.resumen_ia,
@@ -211,6 +310,9 @@ def construir_respuesta(
         createdAt=fecha,
         borradorResolucion=analisis.borrador_resolucion,
         piiProtegida=tipos,
+        borradorOriginalIA=analisis.borrador_resolucion,
+        plazo=PlazoLegal(**calcular_plazo(fecha, tipo_frontend)),
+        bitacora=_bitacora_inicial(fecha, tipos, triaje),
     )
     return RespuestaAnalisis(
         id=id_solicitud,
@@ -249,10 +351,18 @@ def construir_respuesta_triaje_manual(
     texto: str,
     motivo: str,
     pii_protegida: list[str] | None = None,
+    creado_en: str | None = None,
 ) -> RespuestaAnalisis:
-    """Solicitud registrada sin IA: pendiente, prioridad Alta y sin clasificar."""
-    fecha = _iso_now()
+    """Solicitud registrada sin IA: pendiente, prioridad Alta y sin clasificar.
+
+    No hay borrador de la IA (`borradorOriginalIA` = None): para aprobar, el
+    Oficial debe redactar la resolución.
+    """
+    fecha = creado_en or ahora_iso()
     tipos = list(pii_protegida or [])
+    triaje = EventoBitacora(
+        evento=TipoEventoBitacora.TRIAJE_MANUAL, en=ahora_iso(), detalle=motivo
+    )
     vista = VistaFrontend(
         id=id_solicitud,
         textoLibre=texto,
@@ -266,6 +376,8 @@ def construir_respuesta_triaje_manual(
         piiProtegida=tipos,
         triajeManual=True,
         motivoTriajeManual=motivo,
+        plazo=PlazoLegal(**calcular_plazo(fecha, None)),
+        bitacora=_bitacora_inicial(fecha, tipos, triaje),
     )
     return RespuestaAnalisis(
         id=id_solicitud,
