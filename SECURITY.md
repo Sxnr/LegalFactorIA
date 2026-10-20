@@ -97,6 +97,25 @@ auditoría inmutable y WAF.
 | Secretos | `GOOGLE_API_KEY` solo en `backend/.env` (git-ignored); `.env.example` sin credenciales; la clave no se loguea ni se envía al frontend. |
 | Validación | Pydantic V2 en requests, responses y salida del LLM (`response_schema`). |
 
+### 3.6 Disponibilidad del LLM con cuota gratuita
+
+El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en una medición del 20-10-2026,
+6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503 UNAVAILABLE`. Mitigación:
+
+1. **Modelo de respaldo.** Si el modelo principal (`GOOGLE_GENAI_MODEL`, `gemini-3.8-flash`) responde 429, la API
+   reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK` (`gemini-3.5-flash-lite`), que tiene cuota propia.
+   La bitácora registra qué modelo hizo el triaje. Medición del 20-10-2026 del respaldo: 4 de 4 llamadas correctas
+   (clasificación, prioridad Alta en el caso de datos de salud, "30 días corridos" y multas en UTM), mediana 2,5 s.
+2. **Triaje manual garantizado.** Si ambos modelos fallan o se agota el presupuesto de ~25 s, la solicitud entra
+   igual: `pendiente`, marcada `triajeManual`, para que el Oficial la clasifique y redacte la resolución. Ninguna
+   solicitud se pierde y el ciudadano nunca recibe un 5xx.
+3. **Keys separadas para desarrollo y demo.** El desarrollo y los tests no consumen la cuota de la demo: los tests
+   usan el LLM simulado y no se hacen llamadas reales fuera de la demo. La cuota de la API de Gemini se aplica por
+   **proyecto** de Google, no por key: la key de la demo debe pertenecer a un proyecto distinto del de desarrollo.
+
+Riesgo residual: si ambos modelos se quedan sin cuota durante la demo, las solicitudes entran en triaje manual
+(el flujo funciona, pero sin borrador de la IA).
+
 ---
 
 ## 4. Cumplimiento Ley N.° 21.719 (aspectos del sistema)
