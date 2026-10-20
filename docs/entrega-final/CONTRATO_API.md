@@ -23,6 +23,7 @@ export interface EventoBitacora {
   evento: EventoBitacoraTipo;
   en: string;                // ISO UTC
   detalle?: string;          // p. ej. "RUT · EMAIL", "gemini-3.8-flash", "Editada por Oficial"
+                             // triaje_ia con respaldo: "gemini-3.5-flash-lite (respaldo: gemini-3.8-flash sin cuota)"
 }
 
 // Campos nuevos del bloque frontend:
@@ -89,7 +90,8 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 |---|---|---|---|---|
 | `GOOGLE_API_KEY` / `GEMINI_API_KEY` | backend | — | en cada llamada al LLM | existente |
 | `GOOGLE_GENAI_MODEL` | backend | `gemini-3.8-flash` | al importar | existente; verificar con `/verificar-modelo` |
-| `GEMINI_THINKING_LEVEL` | backend | `low` | en cada llamada al LLM | razonamiento del modelo: `low`, `medium`, `high` o `modelo` |
+| `GEMINI_THINKING_LEVEL` | backend | `low` | en cada llamada al LLM | razonamiento del modelo principal: `low`, `medium`, `high` o `modelo` |
+| `GOOGLE_GENAI_MODEL_FALLBACK` | backend | `gemini-3.5-flash-lite` | en cada llamada al LLM | modelo de respaldo si el principal responde 429; `ninguno` lo desactiva |
 | `FRONTEND_ORIGIN` | backend | vacío (en desarrollo se suman los de Vite en localhost) | al arrancar | existente; orígenes CORS separados por coma; en producción, vacío = ningún navegador puede llamar a la API |
 | `ADMIN_TOKEN` | backend | vacío → 503 | **en cada request** | token del Oficial |
 | `DEMO_MODE` | backend | `false` | **en cada request** | habilita `/api/demo/reset` |
@@ -120,9 +122,13 @@ API key ausente, JSON inválido o salida rechazada por posible inyección). Resp
 | `frontend.borradorOriginalIA` | `null`: no hubo borrador de la IA; para aprobar hay que redactar la resolución (§2) |
 | `frontend.bitacora` | `recibida` → `pii_enmascarada` (si aplica) → `triaje_manual` con el motivo |
 
-**Tiempo máximo de espera del ciudadano: ~25 s.** Una llamada al modelo más, a lo sumo, un reintento tras
-2 s, cada una con tiempo límite; si no alcanza, la solicitud entra con triaje manual. Los reintentos quedan en
-el log del backend, por ejemplo `[llm] intento 1/2 falló: ServerError HTTP 503 UNAVAILABLE; reintento en 2 s`.
+**Tiempo máximo de espera del ciudadano: ~25 s.** Una llamada al modelo más, a lo sumo, un reintento, cada una
+con tiempo límite: tras un 503 o un timeout se reintenta el mismo modelo a los 2 s; tras un **429 (cuota agotada)
+se pasa de inmediato al modelo de respaldo** (`GOOGLE_GENAI_MODEL_FALLBACK`). Si no alcanza o ambos fallan, la
+solicitud entra con triaje manual; en ese caso `motivoTriajeManual` nombra ambos modelos, por ejemplo
+`gemini-3.8-flash: ClientError HTTP 429 RESOURCE_EXHAUSTED; respaldo gemini-3.5-flash-lite: ClientError HTTP 429 RESOURCE_EXHAUSTED`.
+Los reintentos quedan en el log del backend, por ejemplo
+`[llm] intento 1/2 falló: ClientError HTTP 429 RESOURCE_EXHAUSTED; reintento inmediato con gemini-3.5-flash-lite (respaldo)`.
 
 ## 7. Ejemplo (sintético) del bloque `frontend`
 ```json
