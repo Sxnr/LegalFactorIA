@@ -34,11 +34,11 @@ Las empresas en Chile deben atender los derechos ARCO+ de los titulares (Acceso,
 LegalFactorIA convierte el texto libre de un ciudadano en un expediente listo para decidir:
 
 ```
-ciudadano escribe 20 min de trabajo  →  IA en 5 s (clase, urgencia, resumen, borrador)
+ciudadano escribe 20 min de trabajo  →  IA en ≈17 s (clase, urgencia, resumen, borrador)
                                                     →  Oficial aprueba en 1 clic
 ```
 
-* **De 20 minutos a 5 segundos** de triaje por caso (ver §3).
+* **De 20 minutos a ≈17 segundos** de triaje por caso (ver §3).
 * **Explicable:** cada urgencia llega con `justificacionUrgencia` — *por qué* es Alta/Media/Baja, con plazo legal y exposición en UTM.
 * **Cero fricción ciudadana:** un solo campo de texto, sin formularios extensos ni login.
 * **Humano en el loop:** toda respuesta de la IA nace con `estado: "Pendiente de aprobación humana"`; la IA nunca le responde al ciudadano.
@@ -47,7 +47,7 @@ ciudadano escribe 20 min de trabajo  →  IA en 5 s (clase, urgencia, resumen, b
 
 ## 3. Caso de negocio · Métrica Norte
 
-**Métrica Norte: de 20 minutos manuales a 5 segundos con IA + aprobación humana.**
+**Métrica Norte: de 20 minutos manuales a ≈17 segundos con IA + aprobación humana.**
 
 Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 
@@ -61,9 +61,9 @@ Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 
 | Con LegalFactorIA | |
 |:--|--:|
-| Clasificación + urgencia + resumen + borrador (Gemini) | **~5 s** |
+| Clasificación + urgencia + resumen + borrador (Gemini) | **17,1 s** (mediana; rango 6,4–43,5 s; 5 llamadas reales, 20-10-2026) |
 | Revisión y aprobación de la persona (1 clic) | ~30 s |
-| **Tiempo ahorrado por caso** | **≈ 19,9 min** |
+| **Tiempo ahorrado por caso** | **≈ 19,2 min** |
 
 **Caso de negocio (banco de 30 reclamos/mes):**
 

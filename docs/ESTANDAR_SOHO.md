@@ -74,7 +74,8 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 ### Días 0–30 · Validar el cupcake (adquisición y confianza)
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
-  MVP actual: 20 min → 5 s medidos por caso real (sintético o des-anonimizado).
+  MVP actual: 20 min → 17,1 s de triaje IA por caso (mediana de 5 llamadas reales
+  con texto sintético, 20-10-2026; rango 6,4–43,5 s), con casos reales (sintéticos o des-anonimizados).
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.
 * Cerrar los pendientes del checklist: identidad del oficial (sesión simple)
