@@ -11,7 +11,7 @@
 | # | Criterio | Estado | Evidencia |
 |:--|:--|:--|:--|
 | 1 | **Humano en el loop:** la IA nunca decide sola ni le responde al ciudadano | ✅ | `estado: "Pendiente de aprobación humana"` forzado por Pydantic (`schemas.ESTADO_HUMANO`); aprobación vía `PATCH …/estado` en `/admin` |
-| 2 | **Explicabilidad de la decisión:** la prioridad viene con su por qué | ✅ | `justificacionUrgencia` end-to-end (prompt → Pydantic → API → tabla) con plazo legal y riesgo en UF |
+| 2 | **Explicabilidad de la decisión:** la prioridad viene con su por qué | ✅ | `justificacionUrgencia` end-to-end (prompt → Pydantic → API → tabla) con plazo legal (30 días corridos) y riesgo en UTM |
 | 3 | **Minimización de datos personales** hacia el subprocesador de IA | ✅ | `sanitizar_pii()` enmascara RUT/correo/móvil antes del LLM; `pii_protegida` visible en el panel ([SECURITY.md §3.2](../SECURITY.md)) |
 | 4 | **Datos de entrenamiento/operación:** todo el dato del sistema es sintético | ✅ | 3 semillas y demo 100 % ficticias; sin ingesta de personas reales |
 | 5 | **Defensa anti prompt-injection** (entrada y salida) | ✅ | 3 capas: aislamiento delimitado, saneo, validación de salida con rechazo ([SECURITY.md §3.1](../SECURITY.md)) |

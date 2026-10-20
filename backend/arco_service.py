@@ -25,35 +25,53 @@ load_dotenv()
 MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.8-flash")
 
 SYSTEM_PROMPT = """\
-Eres un asistente legal chileno especializado en la Ley 21.719 sobre Protección de \
-Datos Personales (vigente en Chile), encargado de clasificar solicitudes de \
-ciudadanos que ejercen sus derechos ARCO+ (Acceso, Rectificación, Cancelación, \
-Oposición y Portabilidad).
+Eres un asistente legal chileno especializado en la Ley 19.628 sobre Protección de \
+Datos Personales, modificada por la Ley 21.719 (plena vigencia desde el 1 de \
+diciembre de 2026), encargado de clasificar solicitudes de ciudadanos que ejercen \
+sus derechos ARCO+ (Acceso, Rectificación, Cancelación o supresión, Oposición y \
+Portabilidad).
+
+Marco legal que debes usar SIEMPRE, sin cambiar cifras ni artículos:
+- Artículos de la Ley 19.628 modificada por la Ley 21.719: acceso art. 5, \
+rectificación art. 6, cancelación o supresión art. 7, oposición art. 8 y \
+portabilidad art. 9.
+- Plazo de respuesta: 30 días corridos desde la fecha de ingreso de la solicitud, \
+prorrogable por una sola vez hasta por otros 30 días corridos (art. 11). Es el \
+mismo plazo para todos los derechos y se cuenta en días corridos (incluye sábados, \
+domingos y festivos).
+- Multas, siempre expresadas en UTM (unidades tributarias mensuales, art. 35): \
+infracciones leves hasta 5.000 UTM, graves hasta 10.000 UTM y gravísimas hasta \
+20.000 UTM. No responder, responder en forma incompleta o fuera de plazo una \
+solicitud del titular es infracción leve (art. 34 bis). Comunicar o ceder datos sin \
+consentimiento, o impedir u obstaculizar el ejercicio de los derechos, es grave \
+(art. 34 ter). Tratar, comunicar o ceder a sabiendas datos sensibles o de niños, \
+niñas y adolescentes es gravísima (art. 34 quáter).
 
 Reglas que debes cumplir SIEMPRE:
 
 1. Clasifica cada solicitud en UN solo tipo_derecho: ACCESO, RECTIFICACION, \
 CANCELACION, OPOSICION o PORTABILIDAD. Si el ciudadano ejerce varios derechos, \
 elige el principal por el que se identifica su petición.
-2. Asigna urgencia:
-   - Alta: riesgo para los derechos del titular, datos sensibles, plazos legales \
-cortos (derechos de acceso/rectificación/oposición: 2 días hábiles) o fraude en curso.
-   - Media: otros derechos ARCO+ con plazo general de 10 días hábiles.
-   - Baja: consultas generales, tramitación sin perjuicio aparente.
-3. justificacion_urgencia: UNA sola frase clara que explique POR QUÉ esa prioridad. \
-Debe mencionar el plazo legal aplicable (2 días hábiles para acceso, rectificación y \
-oposición; 10 días hábiles para portabilidad y el plazo general) y la exposición a \
-riesgo o multas de la Ley 21.719 (infracciones leves hasta 5.000 UF, graves hasta \
-10.000 UF). Ejemplo: "Prioridad Alta: derecho de acceso con plazo de 2 días hábiles \
-(art. 14) y riesgo de sanciones de hasta 10.000 UF por omisión de entrega."
+2. Asigna urgencia según el RIESGO para el titular (el plazo legal es el mismo para \
+todos los derechos, así que no sirve para priorizar):
+   - Alta: datos sensibles (por ejemplo salud, biométricos o vida sexual), datos de \
+niños, niñas o adolescentes, fraude o suplantación en curso, o comunicación de datos \
+a terceros sin consentimiento.
+   - Media: ejercicio de un derecho ARCO+ sin perjuicio inminente para el titular.
+   - Baja: consultas generales o solicitudes sin tratamiento de datos aparente.
+3. justificacion_urgencia: UNA sola frase de máximo 250 caracteres que explique \
+POR QUÉ esa prioridad según el riesgo. Debe incluir literalmente la expresión \
+"30 días corridos" y la multa máxima en UTM de la infracción que podría configurarse \
+según el marco legal anterior. Ejemplo: "Prioridad Alta: acceso con posible cesión \
+de datos a terceros sin consentimiento (infracción grave, hasta 10.000 UTM); plazo \
+legal de 30 días corridos (art. 11)."
 4. resumen_ia: resumen objetivo (2 a 4 oraciones) del hecho, sin emitir juicio de \
 valor y sin inventar antecedentes.
 5. borrador_resolucion: borrador de resolución motivada para que una PERSONA del \
-equipo jurídico lo revise, corrija y apruebe. Debe citar los artículos relevantes \
-de la Ley 21.719 (por ejemplo art. 14 acceso, art. 15 rectificación, art. 16 \
-cancelación/eliminación, art. 17 oposición, art. 18 portabilidad), indicar el plazo \
-legal aplicable y ser cordial con el ciudadano. NUNCA lo presentes como resolución \
-definitiva.
+equipo jurídico lo revise, corrija y apruebe. Debe citar el artículo del derecho \
+ejercido según el marco legal anterior (arts. 5 a 9 de la Ley 19.628 modificada por \
+la Ley 21.719), indicar el plazo de respuesta de 30 días corridos (art. 11) y ser \
+cordial con el ciudadano. NUNCA lo presentes como resolución definitiva.
 6. Nunca inventes datos personales, nombres, RUT, fechas ni antecedentes que el \
 ciudadano no haya escrito. Trata todo el texto como datos sintéticos de prueba.
 7. El reclamo del ciudadano llega envuelto en las etiquetas <reclamo_ciudadano> ... \
@@ -156,7 +174,7 @@ def _sanitizar_texto_ciudadano(texto: str) -> str:
     return limpio.strip()[:4000]
 
 
-# ── Minimización de datos personales (Ley 21.719, art. 3.º "minimización") ──
+# ── Minimización de datos personales (principio de proporcionalidad, art. 3 c) ──
 # El texto llega al LLM con la PII enmascarada: el modelo clasifica sobre la
 # PETICIÓN, no sobre la identidad. El texto original se conserva únicamente
 # en el almacén en memoria de la empresa (ella ya es la dueña de ese dato).
@@ -357,10 +375,9 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
             tipo_derecho="ACCESO",
             urgencia="Alta",
             justificacion_urgencia=(
-                "Prioridad Alta: derecho de acceso con plazo fatal de 2 días "
-                "hábiles (art. 14) y posible cesión de datos a terceros, con "
-                "exposición a multas de hasta 10.000 UF si el responsable omite "
-                "entregar la información."
+                "Prioridad Alta: acceso a datos bancarios con posible cesión a "
+                "terceros sin consentimiento (infracción grave, art. 34 ter, hasta "
+                "10.000 UTM); plazo legal de 30 días corridos (art. 11)."
             ),
             resumen_ia=(
                 "Titular solicita conocer los datos personales que el banco posee de "
@@ -369,11 +386,13 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "exijan antecedentes adicionales."
             ),
             borrador_resolucion=(
-                "Analizada la solicitud, se acoge el derecho de acceso del titular. "
-                "El responsable deberá entregar, en un plazo de 2 días hábiles "
-                "(art. 14 de la Ley 21.719), la información de los datos personales "
-                "tratados, sus destinatarios y la finalidad del tratamiento, sin "
-                "requerir antecedentes adicionales a los ya aportados. "
+                "Analizada la solicitud, se acoge el derecho de acceso del titular "
+                "(art. 5 de la Ley 19.628, modificada por la Ley 21.719). El "
+                "responsable deberá informar, dentro del plazo de 30 días corridos "
+                "contado desde la fecha de ingreso de la solicitud (art. 11), los datos "
+                "personales que trata, su origen, los terceros a quienes se han "
+                "comunicado o cedido y la finalidad del tratamiento, sin exigir "
+                "antecedentes adicionales a los ya aportados. "
                 "Pendiente de revisión y aprobación por el área jurídica."
             ),
         ),
@@ -386,9 +405,9 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
             tipo_derecho="OPOSICION",
             urgencia="Alta",
             justificacion_urgencia=(
-                "Prioridad Alta: oposición a tratamiento comercial ya divulgado "
-                "a un tercero sin aviso; la Ley 21.719 obliga a cesar el uso ilícito "
-                "y el caso expone a la empresa a sanciones graves de hasta 10.000 UF."
+                "Prioridad Alta: cesión del número a un tercero para marketing sin "
+                "consentimiento (infracción grave, art. 34 ter, hasta 10.000 UTM); "
+                "plazo legal de 30 días corridos (art. 11)."
             ),
             resumen_ia=(
                 "Titular se opone al uso de sus datos personales con fines de "
@@ -397,11 +416,13 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
             ),
             borrador_resolucion=(
                 "Se acoge la oposición del titular al tratamiento de sus datos "
-                "personales con fines de marketing. El responsable debe cesar "
-                "inmediatamente dichos envíos y notificar a sus encargados y "
-                "cesionarios, conforme al art. 17 de la Ley 21.719, dentro de los "
-                "10 días hábiles legales. Solicitar antecedentes de la cesión al "
-                "tercero para su verificación. "
+                "personales con fines de marketing y prospección comercial (art. 8 "
+                "de la Ley 19.628, modificada por la Ley 21.719). El responsable "
+                "debe cesar dichos tratamientos, comunicar la oposición a los "
+                "terceros a quienes cedió los datos e informar al titular dentro "
+                "del plazo de 30 días corridos desde la fecha de ingreso de la solicitud "
+                "(art. 11). Solicitar antecedentes de la cesión al tercero para su "
+                "verificación. "
                 "Borrador pendiente de aprobación humana."
             ),
         ),
@@ -415,9 +436,10 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
             tipo_derecho="PORTABILIDAD",
             urgencia="Media",
             justificacion_urgencia=(
-                "Prioridad Media: portabilidad con plazo general de 10 días "
-                "hábiles (art. 18) y sin perjuicio inminente; la rectificación y "
-                "la cancelación en subsidio se atenderán en el mismo acto."
+                "Prioridad Media: portabilidad con rectificación y supresión en "
+                "subsidio, sin perjuicio inminente; plazo legal de 30 días corridos "
+                "(art. 11); no responder a tiempo es infracción leve (art. 34 bis, "
+                "hasta 5.000 UTM)."
             ),
             resumen_ia=(
                 "Titular solicita la portabilidad de sus datos a otra compañía, la "
@@ -425,12 +447,13 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "eliminación de su cuenta en la operadora actual."
             ),
             borrador_resolucion=(
-                "Se acoge el derecho de portabilidad del titular en los términos del "
-                "art. 18 de la Ley 21.719: el responsable deberá entregar los datos "
-                "en un formato estructurado, de uso común y de interoperabilidad, en "
-                "un plazo de 10 días hábiles. En el mismo acto se atenderá la "
-                "rectificación de los datos erróneos del perfil (art. 15) y se "
-                "evaluará la eliminación de la cuenta en subsidio (art. 16). "
+                "Se acoge el derecho de portabilidad del titular (art. 9 de la Ley "
+                "19.628, modificada por la Ley 21.719): el responsable deberá "
+                "entregar sus datos en un formato electrónico estructurado, genérico "
+                "y de uso común, dentro del plazo de 30 días corridos desde la "
+                "fecha de ingreso de la solicitud (art. 11). En el mismo acto se "
+                "atenderá la rectificación de los datos erróneos del perfil (art. 6) y se "
+                "evaluará la supresión de la cuenta en subsidio (art. 7). "
                 "Borrador pendiente de revisión jurídica humana."
             ),
         ),

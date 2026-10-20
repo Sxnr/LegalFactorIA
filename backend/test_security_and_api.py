@@ -6,7 +6,9 @@ Cubre los controles del diagnóstico intermedio:
 - neutralización de prompt-injection (salida envenenada e inyección en la
   entrada) manteniendo el estado legal "Pendiente de aprobación humana";
 - ciclo human-in-the-loop del endpoint PATCH;
-- rate limit por IP (429 en la 11.ª petición).
+- rate limit por IP (429 en la 11.ª petición);
+- marco legal corregido (30 días corridos, UTM, arts. 5 a 9 / 11) en el
+  prompt, el esquema que ve el LLM y las semillas de la demo.
 
 El cliente del LLM se reemplaza por un doble de prueba: la suite nunca
 consume cuota de Gemini ni requiere GOOGLE_API_KEY.
@@ -18,6 +20,7 @@ Ejecución (desde backend/):
 from __future__ import annotations
 
 import asyncio
+import re
 import warnings
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
@@ -46,8 +49,8 @@ def analisis_fake(**campos) -> AnalisisIA:
         "tipo_derecho": "ACCESO",
         "urgencia": "Alta",
         "justificacion_urgencia": (
-            "Prioridad Alta: derecho de acceso con plazo fatal de 2 días "
-            "hábiles y exposición a multas de hasta 10.000 UF de la Ley 21.719."
+            "Prioridad Alta: derecho de acceso con plazo legal de 30 días "
+            "corridos y exposición a multas de hasta 10.000 UTM de la Ley 21.719."
         ),
         "resumen_ia": (
             "El titular solicita conocer los datos personales que el responsable "
@@ -56,7 +59,7 @@ def analisis_fake(**campos) -> AnalisisIA:
         "borrador_resolucion": (
             "Se acoge el derecho de acceso del titular. El responsable deberá "
             "entregar la información solicitada dentro del plazo legal de "
-            "2 días hábiles, previa revisión y aprobación del área jurídica "
+            "30 días corridos, previa revisión y aprobación del área jurídica "
             "correspondiente."
         ),
     }
@@ -311,3 +314,40 @@ class TestRateLimit(BaseAPITest):
         # Solo el endpoint pesado está limitado.
         bloqueada = self.api.post("/api/analizar-arco", json={"texto": texto})
         self.assertEqual(bloqueada.status_code, 429)
+
+
+class TestContenidoLegal(TestCase):
+    """Marco legal corregido: 30 días corridos, multas en UTM y arts. 5 a 9 / 11."""
+
+    # Textos del marco legal anterior que no deben volver: UF como unidad de
+    # multa, plazos en días hábiles y los arts. 14 a 18 para derechos ARCO+.
+    _PROHIBIDOS = (
+        re.compile(r"\bUF\b", re.IGNORECASE),
+        re.compile(r"d[ií]as\s+h[aá]biles", re.IGNORECASE),
+        re.compile(r"\bart(?:ículo|\.)?\s*1[4-8]\b", re.IGNORECASE),
+    )
+
+    def _sin_marco_anterior(self, texto: str) -> None:
+        for patron in self._PROHIBIDOS:
+            self.assertNotRegex(texto, patron)
+
+    def test_system_prompt_usa_marco_legal_corregido(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        self._sin_marco_anterior(prompt)
+        requeridos = ("30 días corridos", "UTM", "art. 5", "art. 9", "art. 11", "art. 34 bis", "art. 35")
+        for requerido in requeridos:
+            self.assertIn(requerido, prompt)
+
+    def test_esquema_que_ve_el_llm_pide_plazo_corrido_y_utm(self) -> None:
+        descripcion = AnalisisIA.model_fields["justificacion_urgencia"].description or ""
+        self.assertIn("30 días corridos", descripcion)
+        self.assertIn("UTM", descripcion)
+        self._sin_marco_anterior(descripcion)
+
+    def test_semillas_citan_plazo_corrido_y_multas_en_utm(self) -> None:
+        for _texto, analisis in arco_service.SEMILLA_DEMO:
+            with self.subTest(derecho=analisis.tipo_derecho.value):
+                self.assertIn("30 días corridos", analisis.justificacion_urgencia)
+                self.assertIn("UTM", analisis.justificacion_urgencia)
+                self._sin_marco_anterior(analisis.justificacion_urgencia)
+                self._sin_marco_anterior(analisis.borrador_resolucion)

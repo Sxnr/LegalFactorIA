@@ -80,11 +80,12 @@ Ley 19.628 sobre protección de datos personales, **modificada por la Ley 21.719
 
 | Concepto | Regla |
 |---|---|
-| Plazo de respuesta | **30 días corridos** desde la recepción de la solicitud, prorrogable **una sola vez** por otros 30 días corridos (art. 11). Es el mismo para todos los derechos. |
-| Artículos por derecho | Acceso **art. 5** · Rectificación **art. 6** · Cancelación/Supresión **art. 7** · Oposición **art. 8** · Portabilidad **art. 9**. Decisiones automatizadas: **art. 8 bis** (la revisión humana obligatoria responde a este derecho). |
-| Multas | En **UTM** (nunca en UF ni en pesos): leves hasta **5.000 UTM**, graves hasta **10.000 UTM**, gravísimas hasta **20.000 UTM**. |
+| Plazo de respuesta | **30 días corridos** desde la fecha de ingreso de la solicitud, prorrogable **una sola vez** por otros 30 días corridos (art. 11). Es el mismo para todos los derechos. Si la solicitud se deniega, el titular tiene **30 días hábiles** para reclamar ante la Agencia. |
+| Artículos por derecho | Acceso **art. 5** · Rectificación **art. 6** · Cancelación/Supresión **art. 7** · Oposición **art. 8** · Decisiones individuales automatizadas **art. 8 bis** (la revisión humana obligatoria responde a este derecho) · Bloqueo **art. 8 ter** · Portabilidad **art. 9**. |
+| Multas | En **UTM** (art. 35; nunca en UF ni en pesos): leves hasta **5.000 UTM** o amonestación escrita, graves hasta **10.000 UTM**, gravísimas hasta **20.000 UTM**; en reincidencia, hasta el triple. |
+| Qué conducta es qué | No responder, responder en forma incompleta o fuera de plazo una solicitud del titular: **leve** (art. 34 bis c). Ceder datos sin consentimiento u obstaculizar los derechos ARCO+: **grave** (art. 34 ter b y e). Tratar o ceder a sabiendas datos sensibles o de niños, niñas y adolescentes: **gravísima** (art. 34 quáter e). |
 | Urgencia (Alta / Media / Baja) | Depende del **riesgo** para el titular (datos sensibles, menores de edad, fraude o comunicación de datos a terceros sin consentimiento), no de plazos distintos. |
 
 No usar: "UF" como unidad de multa, "días hábiles" como plazo de respuesta (los días hábiles corresponden a otros trámites, como el reclamo ante la Agencia de Protección de Datos Personales), ni los arts. 14 a 18 para los derechos ARCO+.
 
-Fuente: texto de la Ley 21.719 en la Biblioteca del Congreso Nacional (BCN, idNorma 1209272). Confirmar la numeración contra el texto oficial antes de citarla en documentos externos.
+Fuente: verificado el 20-10-2026 contra el texto oficial de la Biblioteca del Congreso Nacional (BCN): Ley 21.719 (idNorma 1209272) y Ley 19.628 en su versión vigente desde el 1-12-2026 (idNorma 141599).

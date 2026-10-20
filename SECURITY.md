@@ -53,7 +53,7 @@ auditoría inmutable y WAF.
    un reintento con nota de seguridad; si persiste, **rechazo** (502) en lugar
    de persistir contenido comprometido.
 
-### 3.2 Minimización de PII (Ley 21.719, principio de minimización)
+### 3.2 Minimización de PII (principio de proporcionalidad, art. 3 c, Ley 19.628 modificada por la Ley 21.719)
 
 `sanitizar_pii()` enmascara antes de viajar al LLM:
 
@@ -103,10 +103,10 @@ auditoría inmutable y WAF.
 
 | Principio legal | Implementación |
 |:--|:--|
-| **Minimización** (art. 3.º) | PII enmascarada antes del subprocesador (§3.2); el sistema pide solo un campo de texto libre. |
+| **Proporcionalidad / minimización** (art. 3 c) | PII enmascarada antes del subprocesador (§3.2); el sistema pide solo un campo de texto libre. |
 | **Finalidad y transparencia** | El portal explica al ciudadano que su texto será triado con apoyo de IA y revisado por una persona; la nota de minimización es visible en el formulario. |
-| **Seguridad / medidas técnicas** (art. 10) | Controles de §3 (inyección, rate limit, cabeceras, validación). |
-| **Derechos ARCO+** | El clasificador cubre Acceso, Rectificación, Cancelación, Oposición y Portabilidad con sus plazos (2 días hábiles: acceso/rectificación/oposición; 10 días: portabilidad y plazo general). |
+| **Seguridad / medidas técnicas** (art. 3 f y art. 14 quinquies) | Controles de §3 (inyección, rate limit, cabeceras, validación). |
+| **Derechos ARCO+** | El clasificador cubre Acceso (art. 5), Rectificación (art. 6), Cancelación o supresión (art. 7), Oposición (art. 8) y Portabilidad (art. 9) de la Ley 19.628 modificada por la Ley 21.719, con un plazo de respuesta de 30 días corridos desde la fecha de ingreso, prorrogable una vez por otros 30 (art. 11). |
 | **Responsabilidad / auditoría** | Toda resolución requiere aprobación humana explícita; el estado legal registra quién (la empresa) aprobó o rechazó. |
 
 > El sistema es una **herramienta de apoyo al cumplimiento**, no un sustituto

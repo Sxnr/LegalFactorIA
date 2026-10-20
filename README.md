@@ -20,8 +20,8 @@ Las empresas en Chile deben atender los derechos ARCO+ de los titulares (Acceso,
 
 | Hecho | Impacto |
 |:--|:--|
-| **Plazos fatales** | Acceso, rectificación y oposición: **2 días hábiles**. Plazo general y portabilidad: **10 días hábiles**. Excederlos es una infracción. |
-| **Multas** | Infracciones **leves hasta 5.000 UF** y **graves hasta 10.000 UF** (valores UF, no pesos). |
+| **Plazo legal** | **30 días corridos** desde la fecha de ingreso de la solicitud, prorrogable una sola vez por otros 30 (art. 11, Ley 19.628 modificada por la Ley 21.719). Responder tarde o no responder es infracción (art. 34 bis). |
+| **Multas** | Infracciones **leves hasta 5.000 UTM**, **graves hasta 10.000 UTM** y **gravísimas hasta 20.000 UTM** (art. 35; valores en UTM, no en pesos). |
 | **Triaje manual** | Un abogado dedica **~20 minutos por reclamo** solo a leer, validar, analizar y redactar. |
 | **Escala** | 30 reclamos/mes × 20 min = **10 horas-hombre/mes** de tiempo legal caro, con riesgo de perder plazos en picos de demanda. |
 
@@ -39,7 +39,7 @@ ciudadano escribe 20 min de trabajo  →  IA en 5 s (clase, urgencia, resumen, b
 ```
 
 * **De 20 minutos a 5 segundos** de triaje por caso (ver §3).
-* **Explicable:** cada urgencia llega con `justificacionUrgencia` — *por qué* es Alta/Media/Baja, con plazo legal y exposición en UF.
+* **Explicable:** cada urgencia llega con `justificacionUrgencia` — *por qué* es Alta/Media/Baja, con plazo legal y exposición en UTM.
 * **Cero fricción ciudadana:** un solo campo de texto, sin formularios extensos ni login.
 * **Humano en el loop:** toda respuesta de la IA nace con `estado: "Pendiente de aprobación humana"`; la IA nunca le responde al ciudadano.
 
@@ -68,7 +68,7 @@ Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 **Caso de negocio (banco de 30 reclamos/mes):**
 
 * **Ahorro:** 30 × 20 min = **10 horas-hombre/mes** de tiempo legal (≈ 120 h/año) redirigidas a casos de fondo.
-* **El panel lo muestra en vivo:** la tarjeta *"Impacto de negocio · Métrica Norte"* en `/admin` calcula `casos × 20 min`, las horas-hombre ahorradas y el riesgo normativo prevenido (5.000–10.000 UF).
+* **El panel lo muestra en vivo:** la tarjeta *"Impacto de negocio · Métrica Norte"* en `/admin` calcula `casos × 20 min`, las horas-hombre ahorradas y el riesgo normativo prevenido (multas de hasta 5.000, 10.000 o 20.000 UTM según la gravedad).
 * **Protección de ingresos:** un plazo vencido no documentado escala a sanción; el triaje confiable y documentado es la mitigación.
 
 ---
