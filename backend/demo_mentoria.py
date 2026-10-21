@@ -88,14 +88,15 @@ _ESPERA_SEGUNDA_RONDA = 50.0
 async def _intentar_caso(indice: int, total: int, texto: str) -> RespuestaAnalisis | None:
     print(f"  · consultando caso {indice}/{total} ...", end="", flush=True)
     try:
-        analisis, pii_protegida = await arco_service.analizar_texto(texto)
+        analisis, pii_protegida, modelo = await arco_service.triar_texto(texto)
     except (APIKeyNoDisponibleError, ErrorLLM) as exc:
         print(" " + _c("ERROR", "rojo"))
         print(_párrafo(f"⚠ {exc}"))
         return None
-    print(" " + _c("ok", "verde"))
+    print(" " + _c(f"ok ({arco_service.detalle_modelo(modelo)})", "verde"))
     return construir_respuesta(
-        f"SOL-{indice:03d}", texto, analisis, pii_protegida
+        f"SOL-{indice:03d}", texto, analisis, pii_protegida,
+        detalle_triaje=arco_service.detalle_modelo(modelo),
     )
 
 

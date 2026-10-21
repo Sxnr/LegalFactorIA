@@ -1,5 +1,6 @@
-fastapi
-uvicorn
-pydantic
-python-dotenv
-google-genai
+fastapi==0.143.2
+uvicorn==0.54.0
+pydantic==2.14.1
+python-dotenv==1.2.4
+google-genai==2.31.0
+tzdata>=2024.1

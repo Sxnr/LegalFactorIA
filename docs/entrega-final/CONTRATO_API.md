@@ -17,21 +17,26 @@ export interface PlazoLegal {
 }
 
 export type EventoBitacoraTipo =
-  | 'recibida' | 'pii_enmascarada' | 'triaje_ia' | 'aprobada' | 'rechazada' | 'reabierta';
+  | 'recibida' | 'pii_enmascarada' | 'triaje_ia' | 'triaje_manual' | 'aprobada' | 'rechazada' | 'reabierta';
 
 export interface EventoBitacora {
   evento: EventoBitacoraTipo;
   en: string;                // ISO UTC
-  detalle?: string;          // p. ej. "RUT · EMAIL", "gemini-3.8-flash", "Editada por Oficial"
+  detalle?: string;          // p. ej. "RUT · EMAIL", "gemini-3.5-flash-lite", "Editada por Oficial"
+                             // triaje_ia con respaldo: "gemini-3.8-flash (respaldo: gemini-3.5-flash-lite no disponible)"
 }
 
 // Campos nuevos del bloque frontend:
 resueltoEn?: string | null;          // firma humana; null si pendiente
-borradorOriginalIA?: string;         // borrador tal cual lo generó la IA (inmutable)
+borradorOriginalIA?: string | null;  // borrador tal cual lo generó la IA (inmutable); null en triaje manual
 editadoPorOficial?: boolean | null;  // null si pendiente
 plazo?: PlazoLegal;
 bitacora?: EventoBitacora[];         // orden cronológico
+triajeManual?: boolean;              // true si el LLM no respondió: la solicitud espera triaje del Oficial (§6)
+motivoTriajeManual?: string | null;  // tipo de error y código HTTP, ej. "ServerError HTTP 503 UNAVAILABLE"
 ```
+
+- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`.
 
 - `borradorResolucion` (existente) = borrador **vigente/final**. El campo raíz `borrador_resolucion` se mantiene sincronizado.
 - Mapeo de artículos (`tipoDerecho` → `plazo.articulo`): acceso → Art. 5 · rectificacion → Art. 6 ·
@@ -56,6 +61,7 @@ bitacora?: EventoBitacora[];         // orden cronológico
 | `pendiente` → `aprobada` con `borrador_resolucion` | 200 · ese texto pasa a vigente; `editadoPorOficial` = texto ≠ `borradorOriginalIA`; `borradorOriginalIA` intacto |
 | `pendiente` → `rechazada` | 200 · `editadoPorOficial: false` |
 | `borrador_resolucion` con estado ≠ `aprobada`, o fuera de 50–4.000 caracteres | 422 |
+| `pendiente` → `aprobada` de una solicitud con `triajeManual: true`, sin `borrador_resolucion` o con el texto fijo | **422** (el Oficial debe redactar la resolución) |
 | `aprobada`/`rechazada` → `aprobada`/`rechazada` | **409** (acta inmutable) |
 | `aprobada`/`rechazada` → `pendiente` | 200 · evento `reabierta`; `resueltoEn` y `editadoPorOficial` → `null`; **conserva el último borrador vigente** (editado o no); `borradorOriginalIA` intacto |
 | id inexistente | 404 |
@@ -83,8 +89,10 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 | Variable | Dónde | Default | Se lee | Uso |
 |---|---|---|---|---|
 | `GOOGLE_API_KEY` / `GEMINI_API_KEY` | backend | — | en cada llamada al LLM | existente |
-| `GOOGLE_GENAI_MODEL` | backend | `gemini-3.8-flash` | al importar | existente; verificar con `/verificar-modelo` |
-| `FRONTEND_ORIGIN` | backend | `http://localhost:5173` | al arrancar | existente; orígenes CORS separados por coma |
+| `GOOGLE_GENAI_MODEL` | backend | `gemini-3.5-flash-lite` | al importar | existente; verificar con `/verificar-modelo` |
+| `GEMINI_THINKING_LEVEL` | backend | sin definir (cada modelo usa el nivel medido para él; `gemini-3.8-flash`: `low`) | en cada llamada al LLM | opcional: reemplaza el razonamiento del modelo principal: `minimal`, `low`, `medium`, `high` o `modelo` |
+| `GOOGLE_GENAI_MODEL_FALLBACK` | backend | `gemini-3.8-flash` | en cada llamada al LLM | modelo de respaldo si el principal responde 429 o 503; `ninguno` lo desactiva |
+| `FRONTEND_ORIGIN` | backend | vacío (en desarrollo se suman los de Vite en localhost) | al arrancar | existente; orígenes CORS separados por coma; en producción, vacío = ningún navegador puede llamar a la API |
 | `ADMIN_TOKEN` | backend | vacío → 503 | **en cada request** | token del Oficial |
 | `DEMO_MODE` | backend | `false` | **en cada request** | habilita `/api/demo/reset` |
 | `ENTORNO` | backend | `desarrollo` | al arrancar | `produccion` desactiva el regex CORS de localhost |
@@ -94,7 +102,36 @@ Deploy (detalle en `PLAN.md` F5): Render arranca con
 `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` en **un solo proceso**,
 y Vercel usa `vercel.json` con rewrite de todas las rutas a `/index.html`.
 
-## 6. Ejemplo (sintético) del bloque `frontend`
+## 6. Triaje manual (el LLM no responde)
+`POST /api/analizar-arco` **nunca** responde 500/502/503 por una falla de Gemini (caída, cuota 429, timeout,
+API key ausente, JSON inválido o salida rechazada por posible inyección). Responde **200** y registra la solicitud.
+
+> **Único cambio de tipo en un campo existente:** `tipoDerecho` (y su espejo `tipo_derecho` en la raíz)
+> pasa de `string` a `string | null`, y es `null` **solo** cuando `triajeManual` es `true`. Ningún otro
+> campo existente cambió de tipo ni se volvió nullable; los campos nuevos (§1) son todos opcionales.
+
+| Campo | Valor |
+|---|---|
+| `estado` / `frontend.estado` | `"Pendiente de aprobación humana"` / `pendiente` |
+| `triaje_manual` / `frontend.triajeManual` | `true` |
+| `tipo_derecho` / `frontend.tipoDerecho` | `null` (sin clasificar) |
+| `urgencia` / `frontend.urgencia` | `Alta` / `alta`: precaución hasta la revisión humana |
+| `justificacion_urgencia`, `resumen_ia`, `borrador_resolucion` | textos fijos que explican que no hubo triaje automático |
+| `motivo_triaje_manual` / `frontend.motivoTriajeManual` | tipo de error y código HTTP; nunca el mensaje del proveedor ni datos del ciudadano |
+| `pii_protegida` / `frontend.piiProtegida` | tipos de PII detectados en el texto |
+| `frontend.borradorOriginalIA` | `null`: no hubo borrador de la IA; para aprobar hay que redactar la resolución (§2) |
+| `frontend.bitacora` | `recibida` → `pii_enmascarada` (si aplica) → `triaje_manual` con el motivo |
+
+**Tiempo máximo de espera del ciudadano: ~25 s.** Una llamada al modelo más, a lo sumo, un reintento, cada una
+con tiempo límite (principal 8 s, respaldo 20 s): tras un 504 se reintenta el mismo modelo a los 2 s; tras un
+**429 (cuota agotada), un 503 (sobrecarga) o 8 s sin respuesta del principal se pasa de inmediato al modelo de
+respaldo** (`GOOGLE_GENAI_MODEL_FALLBACK`). Si no alcanza o ambos fallan, la
+solicitud entra con triaje manual; en ese caso `motivoTriajeManual` nombra ambos modelos, por ejemplo
+`gemini-3.5-flash-lite: ClientError HTTP 429 RESOURCE_EXHAUSTED; respaldo gemini-3.8-flash: ClientError HTTP 429 RESOURCE_EXHAUSTED`.
+Los reintentos quedan en el log del backend, por ejemplo
+`[llm] intento 1/2 falló: ClientError HTTP 429 RESOURCE_EXHAUSTED; reintento inmediato con gemini-3.8-flash (respaldo)`.
+
+## 7. Ejemplo (sintético) del bloque `frontend`
 ```json
 {
   "id": "SOL-001",
@@ -117,7 +154,7 @@ y Vercel usa `vercel.json` con rewrite de todas las rutas a `/index.html`.
   "bitacora": [
     { "evento": "recibida", "en": "2026-09-23T13:05:00Z" },
     { "evento": "pii_enmascarada", "en": "2026-09-23T13:05:00Z", "detalle": "RUT · EMAIL" },
-    { "evento": "triaje_ia", "en": "2026-09-23T13:05:04Z", "detalle": "gemini-3.8-flash" },
+    { "evento": "triaje_ia", "en": "2026-09-23T13:05:04Z", "detalle": "gemini-3.5-flash-lite" },
     { "evento": "aprobada", "en": "2026-10-20T15:42:10Z", "detalle": "Editada por Oficial" }
   ]
 }

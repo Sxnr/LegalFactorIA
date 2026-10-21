@@ -7,7 +7,7 @@
 ## 1. Propósito del MVP (Contexto de Negocio)
 Validar si las empresas medianas en Chile logran gestionar solicitudes de derechos **ARCO+ (Acceso, Rectificación, Cancelación, Oposición y Portabilidad)** bajo la nueva **Ley 21.719** de Protección de Datos Personales (que modifica la Ley 19.628; plena vigencia desde el 1 de diciembre de 2026) a tiempo, mediante un clasificador automatizado con Inteligencia Artificial. El marco legal que se usa en todo el proyecto está en la [sección 7](#7-marco-legal-vigente-usar-siempre-estos-datos).
 
-* **Resultado esperado:** Reducir el tiempo de triaje legal de **20 minutos a 5 segundos** por caso.
+* **Resultado esperado:** Reducir el tiempo de triaje legal de **20 minutos a 2,3 s** por caso (mediana medida el 21-10-2026 en 8 llamadas reales a gemini-3.5-flash-lite con texto sintético; rango 1,7–2,6 s).
 * **Principio operativo central ("Humano en el Loop"):** La IA **nunca** responde directamente al ciudadano. La IA clasifica el derecho, evalúa la urgencia (y explica el porqué en `justificacionUrgencia`), resume el caso y redacta un borrador de resolución. El Oficial de Cumplimiento humano revisa el triaje en su panel y aprueba la resolución con un clic.
 * **Filosofía de construcción:** *Lean Startup / Cupcake MVP*. Construimos exclusivamente lo mínimo necesario para validar la hipótesis de negocio sin sobreingeniería (sin sistemas de login complejos, sin filtros avanzados innecesarios en esta etapa).
 
@@ -48,7 +48,7 @@ Para efectos de validación y demostración técnica, el Frontend consume datos 
 El reclamo original del ciudadano (`textoLibre` / `mensaje_original`) suele ser caótico y emocional; **no debe ser el elemento principal de lectura en la tabla**. Los protagonistas visuales de cada fila deben ser:
 1. **Identificación:** Nombre del ciudadano y RUT formateado.
 2. **Clasificación Legal:** Tipo de derecho ARCO+ (`ACCESO`, `RECTIFICACIÓN`, `CANCELACIÓN`, `OPOSICIÓN`, `PORTABILIDAD`).
-3. **Nivel de Urgencia:** `Alta` | `Media` | `Baja`, acompañado siempre de su `justificacionUrgencia` (por qué esa prioridad según el riesgo, el plazo legal de 30 días corridos y la exposición a multas en UTM).
+3. **Nivel de Urgencia:** `Alta` | `Media` | `Baja`, acompañado siempre de su `justificacionUrgencia` (por qué esa prioridad según el riesgo: los hechos concretos del caso —qué dato, quién lo cedió o difundió y a quién— y la exposición a multas en UTM; el plazo legal de 30 días corridos lo calcula el backend y se muestra aparte).
 4. **Triaje IA:** El `resumen_ia` conciso y el `borrador_resolucion` propuesto.
 5. **Estado y Acción:** Botón de aprobación humana (`Pendiente de aprobación` $\rightarrow$ `Aprobado`).
 
@@ -80,11 +80,12 @@ Ley 19.628 sobre protección de datos personales, **modificada por la Ley 21.719
 
 | Concepto | Regla |
 |---|---|
-| Plazo de respuesta | **30 días corridos** desde la recepción de la solicitud, prorrogable **una sola vez** por otros 30 días corridos (art. 11). Es el mismo para todos los derechos. |
-| Artículos por derecho | Acceso **art. 5** · Rectificación **art. 6** · Cancelación/Supresión **art. 7** · Oposición **art. 8** · Portabilidad **art. 9**. Decisiones automatizadas: **art. 8 bis** (la revisión humana obligatoria responde a este derecho). |
-| Multas | En **UTM** (nunca en UF ni en pesos): leves hasta **5.000 UTM**, graves hasta **10.000 UTM**, gravísimas hasta **20.000 UTM**. |
+| Plazo de respuesta | **30 días corridos** desde la fecha de ingreso de la solicitud, prorrogable **una sola vez** por otros 30 días corridos (art. 11). Es el mismo para todos los derechos. Si la solicitud se deniega, el titular tiene **30 días hábiles** para reclamar ante la Agencia. |
+| Artículos por derecho | Acceso **art. 5** · Rectificación **art. 6** · Cancelación/Supresión **art. 7** · Oposición **art. 8** · Decisiones individuales automatizadas **art. 8 bis** (la revisión humana obligatoria responde a este derecho) · Bloqueo **art. 8 ter** · Portabilidad **art. 9**. |
+| Multas | En **UTM** (art. 35; nunca en UF ni en pesos): leves hasta **5.000 UTM** o amonestación escrita, graves hasta **10.000 UTM**, gravísimas hasta **20.000 UTM**; en reincidencia, hasta el triple. |
+| Qué conducta es qué | No responder, responder en forma incompleta o fuera de plazo una solicitud del titular: **leve** (art. 34 bis c). Ceder datos sin consentimiento u obstaculizar los derechos ARCO+: **grave** (art. 34 ter b y e). Tratar o ceder a sabiendas datos sensibles o de niños, niñas y adolescentes: **gravísima** (art. 34 quáter e). |
 | Urgencia (Alta / Media / Baja) | Depende del **riesgo** para el titular (datos sensibles, menores de edad, fraude o comunicación de datos a terceros sin consentimiento), no de plazos distintos. |
 
 No usar: "UF" como unidad de multa, "días hábiles" como plazo de respuesta (los días hábiles corresponden a otros trámites, como el reclamo ante la Agencia de Protección de Datos Personales), ni los arts. 14 a 18 para los derechos ARCO+.
 
-Fuente: texto de la Ley 21.719 en la Biblioteca del Congreso Nacional (BCN, idNorma 1209272). Confirmar la numeración contra el texto oficial antes de citarla en documentos externos.
+Fuente: verificado el 20-10-2026 contra el texto oficial de la Biblioteca del Congreso Nacional (BCN): Ley 21.719 (idNorma 1209272) y Ley 19.628 en su versión vigente desde el 1-12-2026 (idNorma 141599).

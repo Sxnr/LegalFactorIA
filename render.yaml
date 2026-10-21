@@ -1,0 +1,37 @@
+# Blueprint de Render para la API de LegalFactorIA (backend FastAPI).
+# Los secretos (sync: false) se cargan en el dashboard de Render; nunca en el repo.
+services:
+  - type: web
+    name: legalfactoria-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Un solo proceso (sin --workers): la bandeja y los limitadores viven en memoria;
+    # con varios procesos cada uno tendría su propia bandeja.
+    # --forwarded-allow-ips="*": el proxy de Render no es 127.0.0.1; sin esto todas las
+    # peticiones traerían la IP del proxy y el rate limit sería global (ver SECURITY.md §3.7).
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    envVars:
+      # Versión completa (Render la exige así en PYTHON_VERSION). Es la versión por defecto de Render
+      # para servicios creados desde el 2026-10-12 (render.com/docs/python-version, consultado el 2026-10-20)
+      # y la misma con la que se verificó requirements.txt + los 75 tests en un venv limpio.
+      - key: PYTHON_VERSION
+        value: "3.14.8"
+      - key: ENTORNO
+        value: produccion
+      - key: DEMO_MODE
+        value: "true"
+      - key: GOOGLE_GENAI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GOOGLE_GENAI_MODEL_FALLBACK
+        value: gemini-3.8-flash
+      # Key de un proyecto de Google distinto al de desarrollo (la cuota es por proyecto).
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      # URL pública del frontend en Vercel, p. ej. https://<proyecto>.vercel.app
+      - key: FRONTEND_ORIGIN
+        sync: false
