@@ -2,8 +2,10 @@
 // La lógica de datos no cambia; la lectura pasa a tabla de expedientes.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
-import { cambiarEstado, listarSolicitudes } from '@/lib/api';
+import { ServerCrash, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cambiarEstado, listarSolicitudes, type ErrorBloqueo } from '@/lib/api';
+import { PantallaAcceso } from '@/components/admin/PantallaAcceso';
 import { SolicitudTable } from '@/components/admin/SolicitudTable';
 import type { Estado, Solicitud } from '@/lib/types';
 
@@ -18,19 +20,33 @@ const MENSAJE_OK: Record<Estado, string> = {
 export default function DashboardPage() {
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>([]);
   const [fuente, setFuente] = useState<'api' | 'mock' | null>(null);
+  // Bloqueo de seguridad (contrato §3): 401 token ausente/incorrecto · 503 backend
+  // sin ADMIN_TOKEN. Mientras exista, la bandeja queda vacía y sin mocks.
+  const [bloqueo, setBloqueo] = useState<ErrorBloqueo | null>(null);
   const [cargandoLista, setCargandoLista] = useState(true);
   const [enAccion, setEnAccion] = useState<string | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
 
   const recargar = useCallback(async () => {
     setCargandoLista(true);
-    const { solicitudes: lista, fuente: origen } = await listarSolicitudes();
-    setSolicitudes(lista);
+    const {
+      solicitudes: lista,
+      fuente: origen,
+      error,
+    } = await listarSolicitudes();
+    setSolicitudes(error ? [] : lista);
     setFuente(origen);
+    setBloqueo(error);
     setCargandoLista(false);
   }, []);
 
   useEffect(() => {
+    void recargar();
+  }, [recargar]);
+
+  // Tras ingresar el token: limpia el bloqueo y re-valida contra la API.
+  const trasAcceso = useCallback(() => {
+    setBloqueo(null);
     void recargar();
   }, [recargar]);
 
@@ -77,53 +93,110 @@ export default function DashboardPage() {
 
       <SelloSeguridad />
 
-      <section aria-label="Resumen de bandeja" className="mt-5 mb-5 flex flex-wrap gap-2">
-        <ChipResumen valor={pendientes} etiqueta="Pendientes" />
-        <ChipResumen valor={altasPendientes} etiqueta="Alta urgencia" />
-        <ChipResumen valor={aprobadas} etiqueta="Aprobadas" />
-      </section>
-
-      <ImpactoNegocio total={solicitudes.length} />
-
-      {fuente === 'mock' && (
-        <p
-          role="status"
-          className="mb-4 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700"
-        >
-          Backend no disponible — mostrando datos de demostración. Arranca la API
-          con <code className="font-mono text-xs">uvicorn main:app</code> desde{' '}
-          <code className="font-mono text-xs">backend/</code>.
-        </p>
-      )}
-
-      {aviso && (
-        <p
-          role={aviso.tipo === 'error' ? 'alert' : 'status'}
-          className={
-            aviso.tipo === 'error'
-              ? 'mb-4 rounded-2xl border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-4 py-3 text-sm text-red-800'
-              : 'mb-4 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700'
-          }
-        >
-          {aviso.mensaje}
-        </p>
-      )}
-
-      {cargandoLista ? (
-        <div
-          role="status"
-          className="flex items-center gap-3 border border-dashed border-stone-300 bg-white p-8 text-sm text-stone-600"
-        >
-          <span
-            aria-hidden="true"
-            className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
+      {bloqueo ? (
+        bloqueo.codigo === 401 ? (
+          <div className="mt-5">
+            <PantallaAcceso mensajeError={bloqueo.mensaje} onAcceso={trasAcceso} />
+          </div>
+        ) : (
+          <PanelServidorNoDisponible
+            mensaje={bloqueo.mensaje}
+            onReintentar={recargar}
           />
-          Cargando solicitudes…
-        </div>
+        )
       ) : (
-        <SolicitudTable solicitudes={solicitudes} enAccion={enAccion} onCambio={aplicar} />
+        <>
+          <section
+            aria-label="Resumen de bandeja"
+            className="mt-5 mb-5 flex flex-wrap gap-2"
+          >
+            <ChipResumen valor={pendientes} etiqueta="Pendientes" />
+            <ChipResumen valor={altasPendientes} etiqueta="Alta urgencia" />
+            <ChipResumen valor={aprobadas} etiqueta="Aprobadas" />
+          </section>
+
+          <ImpactoNegocio total={solicitudes.length} />
+
+          {fuente === 'mock' && (
+            <p
+              role="status"
+              className="mb-4 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700"
+            >
+              Backend no disponible — mostrando datos de demostración. Arranca la API
+              con <code className="font-mono text-xs">uvicorn main:app</code> desde{' '}
+              <code className="font-mono text-xs">backend/</code>.
+            </p>
+          )}
+
+          {aviso && (
+            <p
+              role={aviso.tipo === 'error' ? 'alert' : 'status'}
+              className={
+                aviso.tipo === 'error'
+                  ? 'mb-4 rounded-2xl border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-4 py-3 text-sm text-red-800'
+                  : 'mb-4 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700'
+              }
+            >
+              {aviso.mensaje}
+            </p>
+          )}
+
+          {cargandoLista ? (
+            <div
+              role="status"
+              className="flex items-center gap-3 border border-dashed border-stone-300 bg-white p-8 text-sm text-stone-600"
+            >
+              <span
+                aria-hidden="true"
+                className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
+              />
+              Cargando solicitudes…
+            </div>
+          ) : (
+            <SolicitudTable
+              solicitudes={solicitudes}
+              enAccion={enAccion}
+              onCambio={aplicar}
+            />
+          )}
+        </>
       )}
     </main>
+  );
+}
+
+// Bloqueo 503 (contrato §3): el backend no tiene ADMIN_TOKEN configurado.
+// No es un problema del token del Oficial: se informa y se ofrece reintentar.
+// Los mocks de demostración quedan bloqueados igual que en el 401.
+function PanelServidorNoDisponible({
+  mensaje,
+  onReintentar,
+}: {
+  mensaje: string;
+  onReintentar: () => void;
+}) {
+  return (
+    <section
+      role="alert"
+      className="mt-5 border border-red-200 border-l-4 border-l-red-700 bg-red-50 p-6"
+    >
+      <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-red-900">
+        <ServerCrash aria-hidden="true" className="size-4" />
+        Servidor no disponible
+      </h2>
+      <p className="mt-2 text-sm text-red-800">{mensaje}</p>
+      <p className="mt-1 font-mono text-[11px] text-red-700">
+        La bandeja permanece bloqueada: no se cargan datos de demostración sin
+        autorización del backend.
+      </p>
+      <Button
+        variant="outline"
+        onClick={onReintentar}
+        className="mt-4 border-red-300 bg-white text-red-900 hover:bg-red-100"
+      >
+        Reintentar
+      </Button>
+    </section>
   );
 }
 

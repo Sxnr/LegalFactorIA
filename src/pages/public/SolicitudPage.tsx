@@ -108,8 +108,7 @@ export default function SolicitudPage() {
               Describa su solicitud
             </CardTitle>
             <CardDescription className="text-stone-500">
-              Un solo campo, sin formularios extensos. Todo lo demás lo resuelve
-              el equipo jurídico.
+              Rellene a continuación su solicitud e inquietudes.<br />Todo lo demás lo resuelve el equipo jurídico.
             </CardDescription>
             <CardAction>
               <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
@@ -158,7 +157,7 @@ export default function SolicitudPage() {
                     className="font-mono text-[11px] text-stone-500"
                   >
                     {faltantes > 0
-                      ? `+${faltantes} para el mínimo`
+                      ? `+${faltantes} caracteres para el mínimo`
                       : `${texto.trim().length} caracteres`}
                   </p>
                 </div>
