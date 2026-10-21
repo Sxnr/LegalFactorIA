@@ -1,4 +1,4 @@
-// Fila de expediente: jerarquía de lectura en 5 segundos (README §4).
+// Fila de expediente: jerarquía de lectura de un vistazo (README §4).
 // Protagonistas: folio, solicitante, clasificación, urgencia y resumen IA.
 // El reclamo original (caótico) y el borrador viven colapsados, en segundo plano.
 

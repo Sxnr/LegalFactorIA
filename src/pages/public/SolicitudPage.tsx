@@ -73,8 +73,10 @@ export default function SolicitudPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-stone-600">
           Ejerce tus derechos de Acceso, Rectificación, Cancelación, Oposición o
-          Portabilidad bajo la Ley 21.719. Describe tu caso con tus palabras: el
-          equipo jurídico revisa cada solicitud de forma personalizada.
+          Portabilidad (arts. 5 a 9 de la Ley 19.628, modificada por la Ley 21.719,
+          vigente desde el 1 de diciembre de 2026). Describe tu caso con tus
+          palabras: el equipo jurídico revisa cada solicitud y responde dentro de
+          30 días corridos desde su ingreso (art. 11).
         </p>
       </header>
 

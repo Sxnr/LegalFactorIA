@@ -22,7 +22,7 @@ export interface Solicitud {
   createdAt: string;     // ISO: "2026-10-15T14:30:00Z"
   solicitante?: { nombre: string; rut: string }; // identificación (README §4); el backend puede omitirla
   borradorResolucion?: string; // propuesta jurídica de la IA (human-in-the-loop)
-  // Explicabilidad: por qué la IA asignó esa prioridad (plazo legal + riesgo UF).
+  // Explicabilidad: por qué la IA asignó esa prioridad (hechos del caso + multa en UTM).
   justificacionUrgencia?: string;
   // Minimización (Ley 21.719): tipos de PII (RUT/EMAIL/FONO) enmascarados
   // antes de enviar el texto al LLM. El texto original solo queda para el humano.

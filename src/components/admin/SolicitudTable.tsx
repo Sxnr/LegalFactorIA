@@ -1,4 +1,4 @@
-// Bandeja de expedientes: la tabla es el escenario del triaje en 5 segundos.
+// Bandeja de expedientes: la tabla es el escenario del triaje IA (~2 s por caso).
 // Encabezados mono como formulario oficial; una fila por solicitud, expandible.
 
 import { Link } from 'react-router-dom';
@@ -52,7 +52,7 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
               <TableHead className={`w-[220px] ${CLASE_CABECERA}`}>
                 Urgencia · por qué
               </TableHead>
-              <TableHead className={CLASE_CABECERA}>Triaje IA · 5 segundos</TableHead>
+              <TableHead className={CLASE_CABECERA}>Triaje IA · ~2 s</TableHead>
               <TableHead className={`w-[250px] ${CLASE_CABECERA}`}>Acción humana</TableHead>
             </TableRow>
           </TableHeader>

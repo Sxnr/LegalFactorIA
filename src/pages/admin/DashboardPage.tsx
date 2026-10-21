@@ -244,9 +244,10 @@ function SelloSeguridad() {
 
 // Métrica Norte del pitch: impacto de negocio calculado en vivo de la bandeja.
 // Triaje manual (20 min: lectura 3 + validación 5 + análisis legal 5 + redacción 7)
-// → 5 s de IA más la aprobación de una persona (human-in-the-loop).
+// → triaje IA más la aprobación de una persona (human-in-the-loop). El tiempo de
+// IA es la mediana medida el 21-10-2026: 8 llamadas reales, rango 1,7–2,6 s.
 const MINUTOS_MANUALES_POR_CASO = 20;
-const SEGUNDOS_IA_POR_CASO = 5;
+const SEGUNDOS_IA_POR_CASO = '2,3';
 
 function formatearAhorro(minutos: number): string {
   const horas = Math.floor(minutos / 60);
@@ -272,7 +273,7 @@ function ImpactoNegocio({ total }: { total: number }) {
           Impacto de negocio · métrica norte
         </h2>
         <p className="font-mono text-[11px] text-stone-500">
-          triaje manual {MINUTOS_MANUALES_POR_CASO} min → IA {SEGUNDOS_IA_POR_CASO} s + aprobación humana
+          triaje manual {MINUTOS_MANUALES_POR_CASO} min → IA {SEGUNDOS_IA_POR_CASO} s (mediana medida) + aprobación humana
         </p>
       </div>
 
@@ -288,9 +289,9 @@ function ImpactoNegocio({ total }: { total: number }) {
           nota="lectura 3 + validación 5 + análisis 5 + redacción 7 min"
         />
         <Metrica
-          etiqueta="Prevención de multas · Ley 21.719"
-          valor="5.000 – 10.000 UF"
-          nota="infracciones leves hasta 5.000 UF · graves hasta 10.000 UF"
+          etiqueta="Exposición a multas · art. 35"
+          valor="Hasta 20.000 UTM"
+          nota="leves 5.000 · graves 10.000 · gravísimas 20.000 UTM · vigente desde el 1-dic-2026"
         />
       </dl>
     </section>
