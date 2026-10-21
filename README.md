@@ -135,14 +135,14 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
 * **Minimización de PII (Ley 21.719):** `sanitizar_pii()` enmascara RUT, correos y móviles chilenos (`[RUT_PROTEGIDO]` / `[EMAIL_PROTEGIDO]` / `[FONO_PROTEGIDO]`) **antes** de enviar el texto a Gemini; la respuesta expone `pii_protegida` para que el panel muestre qué se protegió. El texto original solo queda en el almacén en memoria de la empresa.
 * **Acceso del Oficial:** `GET /api/solicitudes`, `PATCH /api/solicitudes/{id}/estado` y `POST /api/demo/reset` exigen el header `X-Admin-Token` (comparado en tiempo constante); sin `ADMIN_TOKEN` configurado responden `503` (fail-closed). El formulario ciudadano y `/health` siguen públicos.
 * **Rate limit anti-abuso:** `POST /api/analizar-arco` admite 10 peticiones por IP cada 60 s; al exceder responde `HTTP 429` con `Retry-After` (protege la cuota del LLM y el portal público). El reset de la demo tiene un cupo propio de 3 cada 60 s.
-* **Disponibilidad con cuota gratuita:** si Gemini responde 429 (sin cuota) o 503 (sobrecarga), la API reintenta de inmediato con un modelo de respaldo (`GOOGLE_GENAI_MODEL_FALLBACK`, `gemini-3.8-flash`); si ambos fallan, la solicitud entra igual con triaje manual. La key de la demo es de un proyecto de Google distinto al de desarrollo, porque la cuota se aplica por proyecto. Detalle en [`SECURITY.md` §3.6](SECURITY.md).
+* **Disponibilidad con cuota gratuita:** si el modelo principal responde 429 (sin cuota) o 503 (sobrecarga), o no responde en 8 s, la API reintenta de inmediato con un modelo de respaldo (`GOOGLE_GENAI_MODEL_FALLBACK`, `gemini-3.8-flash`); si ambos fallan, la solicitud entra igual con triaje manual. La key de la demo es de un proyecto de Google distinto al de desarrollo, porque la cuota se aplica por proyecto. Detalle en [`SECURITY.md` §3.6](SECURITY.md).
 * **Validación Pydantic V2 en todo el ciclo:** esquema de salida estricto del LLM (`response_schema`), enums para `tipo_derecho`/`urgencia`/`estado` y longitud máxima en cada campo libre.
 * **Cabeceras de seguridad HTTP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (solo bajo `/api/*` para no afectar `/docs`).
 * **CORS acotado:** lista blanca `FRONTEND_ORIGIN`; los orígenes de Vite en localhost solo se aceptan fuera de producción.
 * **Secretos:** `GOOGLE_API_KEY` y `ADMIN_TOKEN` viven solo en `backend/.env` (git-ignored) en local y en el dashboard de Render en producción; [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
 * **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`. Resolver una solicitud ya resuelta responde `409` (acta inmutable); reabrirla conserva el último borrador; cada paso queda en `frontend.bitacora`.
 * **Plazos por código, no por el LLM:** `plazos.py` calcula el vencimiento (30 días corridos desde la fecha de ingreso, en hora de Chile) y el artículo aplicable.
-* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **78 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
+* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **80 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
 
 ---
 
@@ -197,7 +197,7 @@ curl -s -X POST http://localhost:8000/api/analizar-arco \
   -d '{"texto":"Quiero saber qué datos tiene de mí mi banco y con quién los comparte."}'
 npm run typecheck && npm run build                                         # frontend: tipos y build
 
-# Suite del backend (LLM simulado, sin cuota): 78 tests
+# Suite del backend (LLM simulado, sin cuota): 80 tests
 cd backend && python -m unittest test_security_and_api -v
 ```
 

@@ -103,7 +103,7 @@ El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en un
 6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503 UNAVAILABLE`. Mitigación:
 
 1. **Modelo de respaldo.** Si el modelo principal (`GOOGLE_GENAI_MODEL`, `gemini-3.5-flash-lite`) responde 429
-   (sin cuota) o 503 (sobrecarga), la API reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK`
+   (sin cuota) o 503 (sobrecarga), o no responde en 8 s, la API reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK`
    (`gemini-3.8-flash`, razonamiento `low`), que tiene cuota propia. La bitácora registra qué modelo hizo el triaje.
    Medición del 21-10-2026 del principal: 8 de 8 llamadas correctas (clasificación, "30 días corridos", multas en
    UTM y, en el caso de datos de salud cedidos sin consentimiento, prioridad Alta e infracción gravísima por el

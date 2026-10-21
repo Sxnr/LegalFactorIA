@@ -509,6 +509,7 @@ class TestPresupuestoDeEspera(BaseAPITest):
 
     def _con_tiempos(self, limite: float, presupuesto: float, minimo: float) -> None:
         for nombre, valor in (
+            ("_TIMEOUT_PRINCIPAL_S", limite),
             ("_TIMEOUT_LLAMADA_S", limite),
             ("_PRESUPUESTO_TOTAL_S", presupuesto),
             ("_MINIMO_PARA_REINTENTAR_S", minimo),
@@ -523,6 +524,33 @@ class TestPresupuestoDeEspera(BaseAPITest):
         self.assertTrue(2.0 <= arco_service._ESPERA_REINTENTO_S <= 3.0)
         self.assertLess(arco_service._TIMEOUT_LLAMADA_S, arco_service._PRESUPUESTO_TOTAL_S)
 
+    def test_principal_se_corta_antes_y_deja_tiempo_al_respaldo(self) -> None:
+        self.assertLessEqual(arco_service._TIMEOUT_PRINCIPAL_S, 10.0)
+        self.assertLess(arco_service._TIMEOUT_PRINCIPAL_S, arco_service._TIMEOUT_LLAMADA_S)
+        # Si el principal agota su límite, al respaldo le quedan al menos 15 s.
+        self.assertGreaterEqual(
+            arco_service._PRESUPUESTO_TOTAL_S - arco_service._TIMEOUT_PRINCIPAL_S, 15.0
+        )
+
+    def test_principal_colgado_pasa_al_respaldo_con_su_propio_limite(self) -> None:
+        # El principal se corta a los 0,05 s; el respaldo tarda 0,3 s y responde,
+        # porque conserva el límite general (no hereda el del principal).
+        registrar = self.parchear_llm_secuencia(_Lento(5.0), _Lento(0.3))
+        self._con_tiempos(limite=20.0, presupuesto=25.0, minimo=0.01)
+        with patch.object(arco_service, "_TIMEOUT_PRINCIPAL_S", 0.05):
+            inicio = time.monotonic()
+            with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+                respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+            self.assertLess(time.monotonic() - inicio, 2.0)
+        self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, _RESPALDO_PRUEBA])
+        cuerpo = respuesta.json()
+        self.assertFalse(cuerpo["triaje_manual"])
+        self.assertEqual(
+            cuerpo["frontend"]["bitacora"][-1]["detalle"],
+            f"{_RESPALDO_PRUEBA} (respaldo: {arco_service.MODELO} no disponible)",
+        )
+        self.assertIn("TimeoutError: sin respuesta en 0 s; reintento inmediato", "\n".join(registro.output))
+
     def test_llamada_lenta_se_corta_y_pasa_a_triaje_manual(self) -> None:
         registrar = self.parchear_llm_secuencia(_Lento(5.0), _Lento(5.0))
         self._con_tiempos(limite=0.05, presupuesto=0.5, minimo=0.01)
@@ -534,7 +562,10 @@ class TestPresupuestoDeEspera(BaseAPITest):
         cuerpo = respuesta.json()
         self.assertEqual(respuesta.status_code, 200)
         self.assertTrue(cuerpo["triaje_manual"])
-        self.assertTrue(cuerpo["frontend"]["motivoTriajeManual"].startswith("TimeoutError"))
+        # Principal y respaldo agotaron su límite: el motivo nombra ambos.
+        motivo = cuerpo["frontend"]["motivoTriajeManual"]
+        self.assertTrue(motivo.startswith(f"{arco_service.MODELO}: TimeoutError"))
+        self.assertIn(f"respaldo {_RESPALDO_PRUEBA}: TimeoutError", motivo)
         self.assertIn("intento 1/2 falló: TimeoutError", "\n".join(registro.output))
 
     def test_no_reintenta_si_no_queda_presupuesto(self) -> None:

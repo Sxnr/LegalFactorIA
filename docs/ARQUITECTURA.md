@@ -29,9 +29,9 @@ flowchart TD
     CUPO -->|"excedido"| R429["429 + Retry-After"]
     CUPO -->|"dentro del cupo"| PII["sanitizar_pii<br/>RUT, correo y móvil enmascarados"]
     PII --> DELIM["Texto delimitado como dato no confiable<br/>etiquetas reclamo_ciudadano"]
-    DELIM --> GP["Gemini principal<br/>gemini-3.5-flash-lite<br/>tiempo límite 20 s"]
-    GP -->|"timeout o 504: reintento a los 2 s"| GP
-    GP -->|"429 sin cuota o 503 sobrecarga: de inmediato"| GR["Gemini respaldo<br/>gemini-3.8-flash · razonamiento low"]
+    DELIM --> GP["Gemini principal<br/>gemini-3.5-flash-lite<br/>tiempo límite 8 s"]
+    GP -->|"504: reintento a los 2 s"| GP
+    GP -->|"429 sin cuota, 503 sobrecarga o 8 s sin respuesta: de inmediato"| GR["Gemini respaldo<br/>gemini-3.8-flash · razonamiento low<br/>tiempo límite 20 s"]
     GP -->|"JSON recibido"| VAL["Validación<br/>Pydantic AnalisisIA + anti-inyección"]
     GR -->|"JSON recibido"| VAL
     GP -->|"falla sin presupuesto"| TM["Triaje manual<br/>pendiente, prioridad Alta, sin clasificar"]
@@ -65,14 +65,14 @@ sequenceDiagram
     participant API as API · triar_texto
     participant P as gemini-3.5-flash-lite
     participant R as gemini-3.8-flash
-    API->>P: intento 1 (límite 20 s)
+    API->>P: intento 1 (límite 8 s)
     alt JSON válido
         P-->>API: análisis → triaje IA
-    else 429 sin cuota o 503 sobrecarga
-        P-->>API: 429 / 503
-        API->>R: intento 2 inmediato (límite = lo que quede de 25 s)
+    else 429 sin cuota, 503 sobrecarga o 8 s sin respuesta
+        P-->>API: 429 / 503 / timeout
+        API->>R: intento 2 inmediato (límite 20 s o lo que quede de 25 s)
         R-->>API: análisis o error
-    else timeout o 504
+    else 504
         P-->>API: error transitorio
         API->>P: intento 2 tras 2 s (solo si quedan al menos 5 s)
     end
@@ -148,8 +148,8 @@ Vite en localhost fuera de producción), sin credenciales.
 | **Plan gratuito de Gemini y datos personales** | Los términos de la API (sección *Unpaid Services*) indican que Google usa el contenido enviado y las respuestas para mejorar sus productos, que revisores humanos pueden leerlos y: *"Do not submit sensitive, confidential, or personal information to the Unpaid Services"*. | Solo datos sintéticos. Antes de usar casos reales (pilotos del plan a 90 días) hay que resolver este punto. |
 | **Enmascaramiento parcial de PII** | `sanitizar_pii()` cubre RUT, correos y móviles chilenos; nombres, direcciones y teléfonos fijos llegan al modelo sin enmascarar. | Aceptable solo con datos sintéticos. |
 | **Cuota gratuita** | Medición del 20-10-2026: 6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503` tras 41 s. | Modelo de respaldo, triaje manual y key de la demo en un proyecto de Google distinto (la cuota es por proyecto). |
-| **Latencia** | Principal `gemini-3.5-flash-lite`: mediana 2,3 s, rango 1,7–2,6 s (8 llamadas, 21-10-2026). Respaldo `gemini-3.8-flash`: mediana 17,1 s, rango 6,4–43,5 s (5 llamadas, 20-10-2026); 2 de 5 superaron el límite de 20 s. | Si el respaldo no alcanza a responder, la solicitud pasa a triaje manual; el ciudadano nunca espera más de ~25 s. |
-| **Precisión del modelo ligero** | El 20-10-2026 calificó la cesión de datos de salud sin consentimiento como infracción grave (10.000 UTM) y no gravísima. Se agregó al prompt la regla explícita (art. 34 quáter prevalece) y el 21-10-2026 acertó 4 de 4; su justificación reproduce casi literal el ejemplo del prompt, así que el acierto en otras redacciones no está medido. | El Oficial revisa todo borrador; la bitácora indica qué modelo respondió; set de casos de prueba ciega en el plan a 90 días. |
+| **Latencia** | Principal `gemini-3.5-flash-lite`: mediana 2,3 s, rango 1,7–2,6 s (8 llamadas, 21-10-2026). Respaldo `gemini-3.8-flash`: mediana 17,1 s, rango 6,4–43,5 s (5 llamadas, 20-10-2026); 2 de 5 superaron el límite de 20 s. | El principal se corta a los 8 s para que el respaldo tenga al menos ~17 s; si tampoco responde, la solicitud pasa a triaje manual. El ciudadano nunca espera más de ~25 s. |
+| **Precisión del modelo ligero** | El 20-10-2026 calificó la cesión de datos de salud sin consentimiento como infracción grave (10.000 UTM) y no gravísima. Se agregó al prompt la regla explícita (art. 34 quáter prevalece) y el 21-10-2026 acertó 4 de 4, y 2 de 2 con casos de salud redactados con otro vocabulario (tratamiento psiquiátrico, examen de VIH); en esos 2 el borrador citó el artículo del derecho (art. 7). Su justificación repite la frase del ejemplo del prompt en vez de describir el caso (dice "a terceros" aunque el dato circuló dentro de la empresa). | El Oficial revisa todo borrador; la bitácora indica qué modelo respondió; set de casos de prueba ciega en el plan a 90 días. |
 | **Almacenamiento en memoria** | Un solo proceso; los datos se pierden al reiniciar. Render gratuito duerme el servicio tras 15 min sin tráfico (despertar toma ~1 min). | Persistencia en el plan a 90 días. |
 | **Identidad del Oficial** | Token compartido; no hay usuarios nominativos y la bitácora vive en memoria (no es inmutable). | Usuarios con sesión y auditoría persistente en el plan a 90 días. |
 | **Rate limit evadible** | Detrás del proxy de Render se usa la primera IP de `X-Forwarded-For`, que un cliente puede falsificar (verificado en local). | Límite en el borde de la red en el plan a 90 días. |

@@ -240,11 +240,13 @@ def _modelo_respaldo() -> str | None:
 
 
 def _pasa_al_respaldo(exc: Exception) -> bool:
-    """429 (sin cuota) o 503 (sobrecargado): el principal no puede responder ahora.
+    """429 (sin cuota), 503 (sobrecargado) o sin respuesta dentro de su límite.
 
     Reintentar el mismo modelo tras 2 s rara vez sirve en esos casos; el de
     respaldo corre en otra capacidad y con cuota propia.
     """
+    if isinstance(exc, TimeoutError):
+        return True
     return getattr(exc, "code", None) in (429, 503) or getattr(exc, "status", None) in (
         "RESOURCE_EXHAUSTED",
         "UNAVAILABLE",
@@ -261,9 +263,11 @@ def detalle_modelo(modelo: str) -> str:
 # con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
 # se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
 _PRESUPUESTO_TOTAL_S = 25.0
-# Medido: gemini-3.5-flash-lite responde en 1,7-2,6 s (21-10-2026) y
-# gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s (20-10-2026). Con 20 s
-# entra la mayoría; el segundo intento sirve para fallas rápidas (429/503 en ~1 s).
+# Límite por llamada. Medido: gemini-3.5-flash-lite responde en 1,7-2,6 s
+# (21-10-2026) y gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s
+# (20-10-2026). El principal se corta a los 8 s para que, si se cuelga, el
+# respaldo aún tenga ~17 s del presupuesto; el respaldo usa el límite general.
+_TIMEOUT_PRINCIPAL_S = 8.0
 _TIMEOUT_LLAMADA_S = 20.0
 _ESPERA_REINTENTO_S = 2.0
 _MAX_INTENTOS = 2
@@ -405,9 +409,9 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
 
     El texto se sanea y se enmascara (PII minimizada) antes de viajar al LLM,
     delimitado como dato no confiable; la salida se revalida contra
-    inyecciones antes de devolverse. Ante un 429 o 503 del modelo principal
-    pasa de inmediato al modelo de respaldo; ante otro error transitorio
-    (timeout, 504) reintenta una vez. Nunca excede el presupuesto de ~25 s.
+    inyecciones antes de devolverse. Ante un 429, un 503 o un timeout del
+    modelo principal pasa de inmediato al modelo de respaldo; ante otro error
+    transitorio (504) reintenta una vez. Nunca excede el presupuesto de ~25 s.
     """
     cliente = _crear_cliente()
     texto_llm, pii_protegida = _preparar_para_llm(texto)
@@ -416,14 +420,15 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
     rechazos_inyeccion = 0
     modelo = MODELO
     respaldo = _modelo_respaldo()
-    falla_principal: str | None = None  # 429/503 del principal que llevó al respaldo
+    falla_principal: str | None = None  # falla del principal que llevó al respaldo
     inicio = time.monotonic()
 
     def restante() -> float:
         return _PRESUPUESTO_TOTAL_S - (time.monotonic() - inicio)
 
     for intento in range(_MAX_INTENTOS):
-        limite = min(_TIMEOUT_LLAMADA_S, restante())
+        limite_modelo = _TIMEOUT_PRINCIPAL_S if modelo == MODELO else _TIMEOUT_LLAMADA_S
+        limite = min(limite_modelo, restante())
         try:
             respuesta = await asyncio.wait_for(
                 cliente.aio.models.generate_content(

@@ -123,8 +123,9 @@ API key ausente, JSON inválido o salida rechazada por posible inyección). Resp
 | `frontend.bitacora` | `recibida` → `pii_enmascarada` (si aplica) → `triaje_manual` con el motivo |
 
 **Tiempo máximo de espera del ciudadano: ~25 s.** Una llamada al modelo más, a lo sumo, un reintento, cada una
-con tiempo límite: tras un timeout o un 504 se reintenta el mismo modelo a los 2 s; tras un **429 (cuota agotada)
-o un 503 (sobrecarga) se pasa de inmediato al modelo de respaldo** (`GOOGLE_GENAI_MODEL_FALLBACK`). Si no alcanza o ambos fallan, la
+con tiempo límite (principal 8 s, respaldo 20 s): tras un 504 se reintenta el mismo modelo a los 2 s; tras un
+**429 (cuota agotada), un 503 (sobrecarga) o 8 s sin respuesta del principal se pasa de inmediato al modelo de
+respaldo** (`GOOGLE_GENAI_MODEL_FALLBACK`). Si no alcanza o ambos fallan, la
 solicitud entra con triaje manual; en ese caso `motivoTriajeManual` nombra ambos modelos, por ejemplo
 `gemini-3.5-flash-lite: ClientError HTTP 429 RESOURCE_EXHAUSTED; respaldo gemini-3.8-flash: ClientError HTTP 429 RESOURCE_EXHAUSTED`.
 Los reintentos quedan en el log del backend, por ejemplo
