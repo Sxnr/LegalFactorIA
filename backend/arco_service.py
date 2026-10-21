@@ -183,13 +183,14 @@ def _crear_cliente() -> genai.Client:
     return genai.Client(api_key=_obtener_api_key())
 
 
-# Razonamiento ("thinking") que se pide a Gemini, configurable con
-# GEMINI_THINKING_LEVEL: minimal, low, medium, high o "modelo" (su valor por defecto).
-# Experimento del 20-10-2026: "low" eliminó los ~800-1.100 tokens de razonamiento
-# por llamada, bajó la mediana de 32,3 s a 12,4 s y mantuvo la clasificación y el
-# marco legal correctos. gemini-3.8-flash rechaza "minimal" (HTTP 400).
+# Razonamiento ("thinking") que se pide a Gemini: minimal, low, medium, high o
+# "modelo" (su valor por defecto). Cada modelo usa el nivel medido para él, sea
+# principal o respaldo; GEMINI_THINKING_LEVEL reemplaza solo el del principal.
+# Experimento del 20-10-2026: en gemini-3.8-flash, "low" eliminó los ~800-1.100
+# tokens de razonamiento por llamada, bajó la mediana de 32,3 s a 12,4 s y mantuvo
+# la clasificación y el marco legal correctos; ese modelo rechaza "minimal" (HTTP 400).
 _NIVELES_RAZONAMIENTO = ("minimal", "low", "medium", "high")
-_RAZONAMIENTO_POR_DEFECTO = "low"
+_RAZONAMIENTO_POR_MODELO = {"gemini-3.8-flash": "low"}
 
 
 @functools.lru_cache(maxsize=8)
@@ -204,16 +205,18 @@ def _nivel_razonamiento(valor: str) -> types.ThinkingLevel | None:
     return types.ThinkingLevel(valor.upper())
 
 
-def _config_razonamiento() -> types.ThinkingConfig | None:
+def _config_razonamiento(modelo: str) -> types.ThinkingConfig | None:
     """Nivel de razonamiento de la llamada; se lee del entorno en cada llamada."""
-    valor = os.getenv("GEMINI_THINKING_LEVEL", _RAZONAMIENTO_POR_DEFECTO)
+    valor = _RAZONAMIENTO_POR_MODELO.get(modelo, "modelo")
+    if modelo == MODELO:
+        valor = os.getenv("GEMINI_THINKING_LEVEL", valor)
     nivel = _nivel_razonamiento(valor.strip().lower())
     return None if nivel is None else types.ThinkingConfig(thinking_level=nivel)
 
 
-# Modelo de respaldo ante cuota agotada (429) del principal. En el plan gratuito
-# cada modelo tiene su propia cuota. Verificado en el catálogo de la key el
-# 20-10-2026. GOOGLE_GENAI_MODEL_FALLBACK="" o "ninguno" lo desactiva.
+# Modelo de respaldo ante cuota agotada (429) o sobrecarga (503) del principal.
+# En el plan gratuito cada modelo tiene su propia cuota. Verificado en el
+# catálogo de la key el 20-10-2026. GOOGLE_GENAI_MODEL_FALLBACK="" o "ninguno" lo desactiva.
 _MODELO_RESPALDO_POR_DEFECTO = "gemini-3.5-flash-lite"
 
 
@@ -225,14 +228,21 @@ def _modelo_respaldo() -> str | None:
     return valor
 
 
-def _es_cuota_agotada(exc: Exception) -> bool:
-    """429 / RESOURCE_EXHAUSTED: el modelo no tiene cuota disponible ahora."""
-    return getattr(exc, "code", None) == 429 or getattr(exc, "status", None) == "RESOURCE_EXHAUSTED"
+def _pasa_al_respaldo(exc: Exception) -> bool:
+    """429 (sin cuota) o 503 (sobrecargado): el principal no puede responder ahora.
+
+    Reintentar el mismo modelo tras 2 s rara vez sirve en esos casos; el de
+    respaldo corre en otra capacidad y con cuota propia.
+    """
+    return getattr(exc, "code", None) in (429, 503) or getattr(exc, "status", None) in (
+        "RESOURCE_EXHAUSTED",
+        "UNAVAILABLE",
+    )
 
 
 def detalle_modelo(modelo: str) -> str:
     """Texto de la bitácora: qué modelo hizo el triaje (y si fue el de respaldo)."""
-    return modelo if modelo == MODELO else f"{modelo} (respaldo: {MODELO} sin cuota)"
+    return modelo if modelo == MODELO else f"{modelo} (respaldo: {MODELO} no disponible)"
 
 
 # Presupuesto de espera del ciudadano en POST /api/analizar-arco: el triaje IA
@@ -241,7 +251,7 @@ def detalle_modelo(modelo: str) -> str:
 # se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
 _PRESUPUESTO_TOTAL_S = 25.0
 # Medido el 20-10-2026 con razonamiento "low": respuestas de 6,4 a 43,5 s. Con 20 s
-# entra la mayoría; el reintento sirve para fallas rápidas (429/503 en ~1 s).
+# entra la mayoría; el segundo intento sirve para fallas rápidas (429/503 en ~1 s).
 _TIMEOUT_LLAMADA_S = 20.0
 _ESPERA_REINTENTO_S = 2.0
 _MAX_INTENTOS = 2
@@ -383,9 +393,9 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
 
     El texto se sanea y se enmascara (PII minimizada) antes de viajar al LLM,
     delimitado como dato no confiable; la salida se revalida contra
-    inyecciones antes de devolverse. Ante un error transitorio (503/timeout)
-    reintenta una vez; ante un 429 del modelo principal pasa de inmediato al
-    modelo de respaldo. Nunca excede el presupuesto de ~25 s.
+    inyecciones antes de devolverse. Ante un 429 o 503 del modelo principal
+    pasa de inmediato al modelo de respaldo; ante otro error transitorio
+    (timeout, 504) reintenta una vez. Nunca excede el presupuesto de ~25 s.
     """
     cliente = _crear_cliente()
     texto_llm, pii_protegida = _preparar_para_llm(texto)
@@ -394,7 +404,7 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
     rechazos_inyeccion = 0
     modelo = MODELO
     respaldo = _modelo_respaldo()
-    falla_principal: str | None = None  # 429 del principal que llevó al respaldo
+    falla_principal: str | None = None  # 429/503 del principal que llevó al respaldo
     inicio = time.monotonic()
 
     def restante() -> float:
@@ -411,8 +421,7 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
                         system_instruction=SYSTEM_PROMPT,
                         response_mime_type="application/json",
                         response_schema=AnalisisIA,
-                        # El nivel medido es del principal; el respaldo usa el suyo.
-                        thinking_config=_config_razonamiento() if modelo == MODELO else None,
+                        thinking_config=_config_razonamiento(modelo),
                     ),
                 ),
                 timeout=limite,
@@ -426,7 +435,7 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
                 motivo = describir_error(exc)
             if falla_principal is not None:
                 motivo = f"{MODELO}: {falla_principal}; respaldo {modelo}: {motivo}"
-            al_respaldo = respaldo is not None and modelo == MODELO and _es_cuota_agotada(exc)
+            al_respaldo = respaldo is not None and modelo == MODELO and _pasa_al_respaldo(exc)
             espera = 0.0 if al_respaldo else _ESPERA_REINTENTO_S
             ultimo = intento == _MAX_INTENTOS - 1
             sin_tiempo = restante() - espera < _MINIMO_PARA_REINTENTAR_S

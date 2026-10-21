@@ -441,7 +441,7 @@ class TestReintentosYTriajeManual(BaseAPITest):
         )
         respuesta, log = self._post()
         self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(len(registrar), 2)  # una llamada + un reintento
+        self.assertEqual(len(registrar), 2)  # principal + respaldo
         cuerpo = respuesta.json()
         self.assertTrue(cuerpo["triaje_manual"])
         self.assertEqual(cuerpo["estado"], "Pendiente de aprobación humana")
@@ -452,7 +452,14 @@ class TestReintentosYTriajeManual(BaseAPITest):
         self.assertTrue(frontend["triajeManual"])
         self.assertIsNone(frontend["tipoDerecho"])
         self.assertEqual(frontend["urgencia"], "alta")
-        self.assertEqual(frontend["motivoTriajeManual"], "ServerError HTTP 503 UNAVAILABLE")
+        self.assertEqual(
+            frontend["motivoTriajeManual"],
+            f"{arco_service.MODELO}: ServerError HTTP 503 UNAVAILABLE; "
+            f"respaldo {_RESPALDO_PRUEBA}: ServerError HTTP 503 UNAVAILABLE",
+        )
+        # El resumen también llega al acuse del ciudadano: sin fallas técnicas.
+        self.assertNotRegex(frontend["resumen"], r"(?i)modelo|no respondi|\bIA\b|error")
+        self.assertIn("30 días corridos", frontend["resumen"])
         self.assertEqual(frontend["piiProtegida"], ["EMAIL"])
         self.assertEqual(frontend["textoLibre"], _TEXTO_CIUDADANO)
         self.assertIn("registrada con triaje manual", log)
@@ -566,7 +573,7 @@ class TestModeloDeRespaldo(BaseAPITest):
         triaje = cuerpo["frontend"]["bitacora"][-1]
         self.assertEqual(triaje["evento"], "triaje_ia")
         self.assertEqual(
-            triaje["detalle"], f"{_RESPALDO_PRUEBA} (respaldo: {arco_service.MODELO} sin cuota)"
+            triaje["detalle"], f"{_RESPALDO_PRUEBA} (respaldo: {arco_service.MODELO} no disponible)"
         )
         self.assertIn(f"reintento inmediato con {_RESPALDO_PRUEBA} (respaldo)", log)
 
@@ -600,12 +607,39 @@ class TestModeloDeRespaldo(BaseAPITest):
         self.assertTrue(respuesta.json()["triaje_manual"])
         self.assertIn("TimeoutError", respuesta.json()["frontend"]["motivoTriajeManual"])
 
-    def test_503_reintenta_el_mismo_modelo_y_no_el_respaldo(self) -> None:
+    def test_503_pasa_de_inmediato_al_respaldo(self) -> None:
         registrar = self.parchear_llm_secuencia(
             error_gemini(errors.ServerError, 503, "UNAVAILABLE"), analisis_fake()
         )
-        self._post()
+        with patch.object(arco_service, "_ESPERA_REINTENTO_S", 30.0):
+            inicio = time.monotonic()
+            respuesta, log = self._post()
+            self.assertLess(time.monotonic() - inicio, 5.0)
+        self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, _RESPALDO_PRUEBA])
+        self.assertFalse(respuesta.json()["triaje_manual"])
+        self.assertIn(f"reintento inmediato con {_RESPALDO_PRUEBA} (respaldo)", log)
+
+    def test_504_reintenta_el_mismo_modelo_y_no_el_respaldo(self) -> None:
+        registrar = self.parchear_llm_secuencia(
+            error_gemini(errors.ServerError, 504, "DEADLINE_EXCEEDED"), analisis_fake()
+        )
+        with patch.object(arco_service, "_ESPERA_REINTENTO_S", 0.01):
+            self._post()
         self.assertEqual([r["model"] for r in registrar], [arco_service.MODELO, arco_service.MODELO])
+
+    def test_cada_modelo_usa_su_nivel_de_razonamiento(self) -> None:
+        # Roles invertidos: el ligero como principal y gemini-3.8-flash de respaldo.
+        registrar = self.parchear_llm_secuencia(self._sin_cuota(), analisis_fake())
+        sin_nivel = {k: v for k, v in os.environ.items() if k != "GEMINI_THINKING_LEVEL"}
+        sin_nivel["GOOGLE_GENAI_MODEL_FALLBACK"] = "gemini-3.8-flash"
+        arco_service._nivel_razonamiento.cache_clear()
+        with patch.dict(os.environ, sin_nivel, clear=True), patch.object(
+            arco_service, "MODELO", "gemini-3.5-flash-lite"
+        ):
+            self._post()
+        self.assertEqual([r["model"] for r in registrar], ["gemini-3.5-flash-lite", "gemini-3.8-flash"])
+        self.assertIsNone(registrar[0]["config"].thinking_config)
+        self.assertEqual(registrar[1]["config"].thinking_config.thinking_level, types.ThinkingLevel.LOW)
 
     def test_sin_respaldo_configurado_el_429_reintenta_el_mismo_modelo(self) -> None:
         registrar = self.parchear_llm_secuencia(self._sin_cuota(), analisis_fake())
@@ -615,7 +649,10 @@ class TestModeloDeRespaldo(BaseAPITest):
 
     def test_respaldo_por_defecto_y_respaldo_igual_al_principal(self) -> None:
         sin_variable = {k: v for k, v in os.environ.items() if k != "GOOGLE_GENAI_MODEL_FALLBACK"}
-        with patch.dict(os.environ, sin_variable, clear=True):
+        # Con el principal por defecto (un backend/.env local puede fijar otro).
+        with patch.dict(os.environ, sin_variable, clear=True), patch.object(
+            arco_service, "MODELO", "gemini-3.8-flash"
+        ):
             self.assertEqual(arco_service._modelo_respaldo(), "gemini-3.5-flash-lite")
         with patch.dict(os.environ, {"GOOGLE_GENAI_MODEL_FALLBACK": arco_service.MODELO}):
             self.assertIsNone(arco_service._modelo_respaldo())
@@ -654,7 +691,9 @@ class TestRazonamientoConfigurable(BaseAPITest):
         sin_variable = {k: v for k, v in os.environ.items() if k != "GEMINI_THINKING_LEVEL"}
         with patch.dict(os.environ, sin_variable, clear=True):
             config = self._config_enviada()
-        nivel = arco_service._nivel_razonamiento(arco_service._RAZONAMIENTO_POR_DEFECTO)
+        nivel = arco_service._nivel_razonamiento(
+            arco_service._RAZONAMIENTO_POR_MODELO.get(arco_service.MODELO, "modelo")
+        )
         if nivel is None:
             self.assertIsNone(config.thinking_config)
         else:

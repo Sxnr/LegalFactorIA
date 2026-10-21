@@ -330,17 +330,19 @@ def construir_respuesta(
 
 
 # Textos fijos de una solicitud que entra sin triaje IA (el LLM no respondió).
+# El resumen también lo ve el ciudadano en su acuse: no menciona fallas técnicas.
+# El motivo técnico queda solo para el Oficial (`motivoTriajeManual` y bitácora).
 JUSTIFICACION_TRIAJE_MANUAL = (
     "Triaje automático no disponible: prioridad Alta por precaución hasta que el "
     "Oficial clasifique el caso; el plazo legal de 30 días corridos (art. 11) "
     "corre desde la fecha de ingreso."
 )
 RESUMEN_TRIAJE_MANUAL = (
-    "Sin resumen automático: el modelo de IA no respondió. Revisar el reclamo "
-    "original del ciudadano."
+    "Solicitud recibida. El equipo jurídico revisará su texto completo y la "
+    "clasificará dentro del plazo legal de 30 días corridos."
 )
 BORRADOR_TRIAJE_MANUAL = (
-    "Sin borrador automático: el modelo de IA no respondió. El Oficial de "
+    "Sin borrador automático: el triaje automático no estuvo disponible. El Oficial de "
     "Cumplimiento debe clasificar el derecho ejercido y redactar la resolución "
     "dentro del plazo legal de 30 días corridos (art. 11)."
 )
