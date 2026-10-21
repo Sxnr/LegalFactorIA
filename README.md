@@ -142,7 +142,7 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
 * **Secretos:** `GOOGLE_API_KEY` y `ADMIN_TOKEN` viven solo en `backend/.env` (git-ignored) en local y en el dashboard de Render en producción; [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
 * **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`. Resolver una solicitud ya resuelta responde `409` (acta inmutable); reabrirla conserva el último borrador; cada paso queda en `frontend.bitacora`.
 * **Plazos por código, no por el LLM:** `plazos.py` calcula el vencimiento (30 días corridos desde la fecha de ingreso, en hora de Chile) y el artículo aplicable.
-* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **80 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
+* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **81 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
 
 ---
 
