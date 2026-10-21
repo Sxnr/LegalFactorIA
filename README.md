@@ -130,7 +130,7 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
 * **Disponibilidad con cuota gratuita:** si Gemini responde 429, la API reintenta de inmediato con un modelo de respaldo (`GOOGLE_GENAI_MODEL_FALLBACK`, `gemini-3.5-flash-lite`); si ambos fallan, la solicitud entra igual con triaje manual. La key de la demo es de un proyecto de Google distinto al de desarrollo, porque la cuota se aplica por proyecto. Detalle en [`SECURITY.md` §3.6](SECURITY.md).
 * **Validación Pydantic V2 en todo el ciclo:** esquema de salida estricto del LLM (`response_schema`), enums para `tipo_derecho`/`urgencia`/`estado` y longitud máxima en cada campo libre.
 * **Cabeceras de seguridad HTTP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (solo bajo `/api/*` para no afectar `/docs`).
-* **CORS acotado:** solo `localhost/127.0.0.1` en puertos de desarrollo.
+* **CORS acotado:** lista blanca `FRONTEND_ORIGIN`; los orígenes de Vite en localhost solo se aceptan fuera de producción.
 * **Secretos:** la API key vive solo en `backend/.env` (git-ignored); [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
 * **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`.
 * **Tests de seguridad automatizados:** `python -m unittest test_security_and_api -v` (22 tests, sin LLM real) fuerza PII, inyección, HITL, cabeceras y 429 en cada corrida.

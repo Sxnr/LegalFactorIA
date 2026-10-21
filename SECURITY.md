@@ -92,7 +92,7 @@ auditoría inmutable y WAF.
 | Control | Detalle |
 |:--|:--|
 | Cabeceras | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` bajo `/api/*` (JSON: no embebible ni ejecutable). |
-| CORS | Orígenes acotados a `localhost/127.0.0.1` (desarrollo). |
+| CORS | Lista blanca `FRONTEND_ORIGIN`; en desarrollo se suman los orígenes de Vite en localhost, en producción no. Sin credenciales; métodos `GET`/`POST`/`PATCH` y headers `Content-Type`/`X-Admin-Token`. |
 | Healthcheck | `GET /health` sin autenticación y sin datos sensibles. |
 | Secretos | `GOOGLE_API_KEY` solo en `backend/.env` (git-ignored); `.env.example` sin credenciales; la clave no se loguea ni se envía al frontend. |
 | Validación | Pydantic V2 en requests, responses y salida del LLM (`response_schema`). |
@@ -115,6 +115,19 @@ El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en un
 
 Riesgo residual: si ambos modelos se quedan sin cuota durante la demo, las solicitudes entran en triaje manual
 (el flujo funciona, pero sin borrador de la IA).
+
+### 3.7 Despliegue (Render + Vercel)
+
+* **Un solo proceso.** La API corre sin `--workers`: la bandeja y los limitadores viven en memoria.
+* **IP real detrás del proxy.** uvicorn arranca con `--proxy-headers --forwarded-allow-ips="*"` porque el proxy de
+  Render no es `127.0.0.1`; sin eso, todas las peticiones traerían la IP del proxy y el límite de tasa sería global.
+  **Riesgo residual:** con `"*"`, uvicorn toma la primera IP de `X-Forwarded-For`, que un cliente puede falsificar
+  para obtener un cupo nuevo en cada petición (verificado en local: dos valores distintos de `X-Forwarded-For`
+  reciben cupos independientes). El límite frena el abuso casual, no a un atacante decidido; la mitigación de fondo
+  (límite en el borde de la red) queda en el plan a 90 días.
+* **Secretos.** `GOOGLE_API_KEY`, `ADMIN_TOKEN` y `FRONTEND_ORIGIN` se cargan en el dashboard de Render
+  (`sync: false` en `render.yaml`), nunca en el repositorio.
+* **CORS en producción.** `ENTORNO=produccion` deja solo los orígenes de `FRONTEND_ORIGIN` (la URL de Vercel).
 
 ---
 
