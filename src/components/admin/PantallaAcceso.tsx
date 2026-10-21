@@ -1,0 +1,102 @@
+// Puerta de entrada del panel admin (contrato §3): el Oficial ingresa su token
+// a mano; se guarda en sessionStorage (clave `admin_token`) y viaja únicamente
+// en el header X-Admin-Token. Nunca existe una variable VITE_* con el valor.
+
+import { useState, type FormEvent } from 'react';
+import { KeyRound } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { guardarTokenAdmin } from '@/lib/api';
+
+interface Props {
+  /** Rechazo del servidor (401) o falta de configuración (503), si lo hay. */
+  mensajeError?: string;
+  /** Se dispara tras guardar el token: el panel re-valida contra la API. */
+  onAcceso: () => void;
+}
+
+const CLASE_INPUT =
+  'h-9 w-full rounded-2xl border border-stone-300 bg-stone-50 px-3 font-mono text-sm text-stone-900 outline-none transition-[border-color,box-shadow] placeholder:text-stone-400 focus:border-stone-900 focus-visible:ring-3 focus-visible:ring-stone-900/20';
+
+export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
+  const [token, setToken] = useState('');
+  const [errorLocal, setErrorLocal] = useState<string | null>(null);
+
+  function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const valor = token.trim();
+    if (!valor) {
+      setErrorLocal('Ingresa el token del oficial para continuar.');
+      return;
+    }
+    guardarTokenAdmin(valor);
+    setToken('');
+    setErrorLocal(null);
+    onAcceso();
+  }
+
+  return (
+    <section
+      aria-labelledby="titulo-acceso"
+      className="mx-auto max-w-md border border-stone-300 border-l-4 border-l-stone-900 bg-white p-6 shadow-sm"
+    >
+      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-stone-500">
+        Control de acceso
+      </p>
+      <h2
+        id="titulo-acceso"
+        className="mt-1 flex items-center gap-2 font-heading text-lg font-semibold text-stone-900"
+      >
+        <KeyRound aria-hidden="true" className="size-4 text-stone-700" />
+        Panel del oficial de cumplimiento
+      </h2>
+      <p className="mt-2 text-sm text-stone-600">
+        Ingresa el token administrativo. Se guarda solo en esta pestaña.
+      </p>
+
+      {mensajeError && (
+        <p
+          role="alert"
+          className="mt-3 border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
+          {mensajeError}
+        </p>
+      )}
+      {errorLocal && (
+        <p
+          role="alert"
+          className="mt-3 border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
+          {errorLocal}
+        </p>
+      )}
+
+      <form onSubmit={enviar} className="mt-4 space-y-3">
+        <div className="space-y-1.5">
+          <Label
+            htmlFor="token-admin"
+            className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500"
+          >
+            Token del oficial
+          </Label>
+          <input
+            id="token-admin"
+            type="password"
+            value={token}
+            onChange={(evento) => setToken(evento.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="••••••••••••"
+            className={CLASE_INPUT}
+          />
+        </div>
+        <Button
+          type="submit"
+          className="h-9 w-full border-stone-900 bg-stone-900 text-white hover:bg-stone-700"
+        >
+          Ingresar a la bandeja
+        </Button>
+      </form>
+    </section>
+  );
+}
