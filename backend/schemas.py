@@ -65,10 +65,11 @@ class AnalisisIA(BaseModel):
         description=(
             "Explicabilidad de la prioridad: UNA sola frase (máximo 250 caracteres) "
             "que diga POR QUÉ la solicitud es Alta, Media o Baja según el riesgo "
-            "para el titular. Debe incluir literalmente '30 días corridos' (plazo "
-            "legal de respuesta, art. 11 de la Ley 19.628 modificada por la Ley "
-            "21.719) y la exposición a multas en UTM (leves hasta 5.000 UTM, graves "
-            "hasta 10.000 UTM, gravísimas hasta 20.000 UTM)."
+            "para el titular, citando los hechos concretos del caso (qué dato, quién "
+            "lo cedió o difundió y a quién) y la exposición a multas en UTM (leves "
+            "hasta 5.000 UTM, graves hasta 10.000 UTM, gravísimas hasta 20.000 UTM). "
+            "Si cabe, agrega '30 días corridos' (plazo legal de respuesta, art. 11 de "
+            "la Ley 19.628 modificada por la Ley 21.719); los hechos tienen prioridad."
         ),
     )
     resumen_ia: str = Field(

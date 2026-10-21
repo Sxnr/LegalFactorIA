@@ -48,7 +48,7 @@ Para efectos de validación y demostración técnica, el Frontend consume datos 
 El reclamo original del ciudadano (`textoLibre` / `mensaje_original`) suele ser caótico y emocional; **no debe ser el elemento principal de lectura en la tabla**. Los protagonistas visuales de cada fila deben ser:
 1. **Identificación:** Nombre del ciudadano y RUT formateado.
 2. **Clasificación Legal:** Tipo de derecho ARCO+ (`ACCESO`, `RECTIFICACIÓN`, `CANCELACIÓN`, `OPOSICIÓN`, `PORTABILIDAD`).
-3. **Nivel de Urgencia:** `Alta` | `Media` | `Baja`, acompañado siempre de su `justificacionUrgencia` (por qué esa prioridad según el riesgo, el plazo legal de 30 días corridos y la exposición a multas en UTM).
+3. **Nivel de Urgencia:** `Alta` | `Media` | `Baja`, acompañado siempre de su `justificacionUrgencia` (por qué esa prioridad según el riesgo: los hechos concretos del caso —qué dato, quién lo cedió o difundió y a quién— y la exposición a multas en UTM; el plazo legal de 30 días corridos lo calcula el backend y se muestra aparte).
 4. **Triaje IA:** El `resumen_ia` conciso y el `borrador_resolucion` propuesto.
 5. **Estado y Acción:** Botón de aprobación humana (`Pendiente de aprobación` $\rightarrow$ `Aprobado`).
 

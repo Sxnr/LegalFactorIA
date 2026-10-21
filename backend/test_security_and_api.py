@@ -1046,8 +1046,16 @@ class TestContenidoLegal(TestCase):
         # datos de salud sin consentimiento; el prompt explicita la regla.
         prompt = arco_service.SYSTEM_PROMPT
         self.assertIn("MÁS GRAVE", prompt)
-        self.assertIn("datos de salud", prompt)
+        self.assertIn("salud", prompt)
         self.assertRegex(prompt, r"GRAVÍSIMA\s+\(art\. 34 quáter, hasta 20\.000 UTM\), nunca grave")
+
+    def test_justificacion_pide_hechos_del_caso_sin_ejemplo_de_salud(self) -> None:
+        # El ligero copiaba literal un ejemplo de salud del prompt (21-10-2026).
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("citando hechos concretos", prompt)
+        self.assertIn("quién lo cedió o difundió y a quién", prompt)
+        self.assertIn("los hechos tienen prioridad", prompt)
+        self.assertNotIn("cesión de datos de salud", prompt)
 
     def test_esquema_que_ve_el_llm_pide_plazo_corrido_y_utm(self) -> None:
         descripcion = AnalisisIA.model_fields["justificacion_urgencia"].description or ""

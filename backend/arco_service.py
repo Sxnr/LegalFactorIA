@@ -82,15 +82,17 @@ niños, niñas o adolescentes, fraude o suplantación en curso, o comunicación 
 a terceros sin consentimiento.
    - Media: ejercicio de un derecho ARCO+ sin perjuicio inminente para el titular.
    - Baja: consultas generales o solicitudes sin tratamiento de datos aparente.
-3. justificacion_urgencia: UNA sola frase de máximo 250 caracteres que explique \
-POR QUÉ esa prioridad según el riesgo. Debe incluir literalmente la expresión \
-"30 días corridos" y la multa máxima en UTM de la infracción que podría configurarse \
-según el marco legal anterior. Ejemplo: "Prioridad Alta: acceso con posible cesión \
-de datos a terceros sin consentimiento (infracción grave, hasta 10.000 UTM); plazo \
-legal de 30 días corridos (art. 11)." Si los datos cedidos son de salud: \
-"Prioridad Alta: cesión de datos de salud (datos sensibles) a terceros sin \
-consentimiento (infracción gravísima, art. 34 quáter, hasta 20.000 UTM); plazo \
-legal de 30 días corridos (art. 11)."
+3. justificacion_urgencia: UNA sola frase breve de máximo 250 caracteres que \
+explique POR QUÉ esa prioridad según el riesgo, citando hechos concretos del texto \
+del ciudadano: qué dato concreto (el documento, examen o información que nombra), \
+quién lo cedió o difundió y a quién. Usa las palabras del ciudadano; no uses frases \
+genéricas que sirvan para cualquier caso. Incluye la calificación de la infracción \
+y su multa máxima en UTM según el marco legal anterior. Agrega "30 días corridos \
+(art. 11)" solo si cabe dentro de los 250 caracteres: los hechos tienen prioridad, \
+porque el plazo se muestra aparte. Si el ciudadano no indica quién o a quién, no lo \
+inventes. Plantilla (reemplaza cada corchete con los hechos del caso): \
+"Prioridad [nivel]: [quién] [cedió/difundió/usó] [dato concreto] [a quién] sin \
+consentimiento (infracción [leve/grave/gravísima], hasta [N] UTM)."
 4. resumen_ia: resumen objetivo (2 a 4 oraciones) del hecho, sin emitir juicio de \
 valor y sin inventar antecedentes.
 5. borrador_resolucion: borrador de resolución motivada para que una PERSONA del \

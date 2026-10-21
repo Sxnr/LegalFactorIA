@@ -197,7 +197,7 @@ curl -s -X POST http://localhost:8000/api/analizar-arco \
   -d '{"texto":"Quiero saber qué datos tiene de mí mi banco y con quién los comparte."}'
 npm run typecheck && npm run build                                         # frontend: tipos y build
 
-# Suite del backend (LLM simulado, sin cuota): 80 tests
+# Suite del backend (LLM simulado, sin cuota): 81 tests
 cd backend && python -m unittest test_security_and_api -v
 ```
 
