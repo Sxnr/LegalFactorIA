@@ -7,7 +7,7 @@
 ## 1. Propósito del MVP (Contexto de Negocio)
 Validar si las empresas medianas en Chile logran gestionar solicitudes de derechos **ARCO+ (Acceso, Rectificación, Cancelación, Oposición y Portabilidad)** bajo la nueva **Ley 21.719** de Protección de Datos Personales (que modifica la Ley 19.628; plena vigencia desde el 1 de diciembre de 2026) a tiempo, mediante un clasificador automatizado con Inteligencia Artificial. El marco legal que se usa en todo el proyecto está en la [sección 7](#7-marco-legal-vigente-usar-siempre-estos-datos).
 
-* **Resultado esperado:** Reducir el tiempo de triaje legal de **20 minutos a 17,1 s** por caso (mediana medida el 20-10-2026 en 5 llamadas reales a gemini-3.8-flash con razonamiento `low` y texto sintético; rango 6,4–43,5 s).
+* **Resultado esperado:** Reducir el tiempo de triaje legal de **20 minutos a 2,3 s** por caso (mediana medida el 21-10-2026 en 8 llamadas reales a gemini-3.5-flash-lite con texto sintético; rango 1,7–2,6 s).
 * **Principio operativo central ("Humano en el Loop"):** La IA **nunca** responde directamente al ciudadano. La IA clasifica el derecho, evalúa la urgencia (y explica el porqué en `justificacionUrgencia`), resume el caso y redacta un borrador de resolución. El Oficial de Cumplimiento humano revisa el triaje en su panel y aprueba la resolución con un clic.
 * **Filosofía de construcción:** *Lean Startup / Cupcake MVP*. Construimos exclusivamente lo mínimo necesario para validar la hipótesis de negocio sin sobreingeniería (sin sistemas de login complejos, sin filtros avanzados innecesarios en esta etapa).
 

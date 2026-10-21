@@ -29,9 +29,9 @@ flowchart TD
     CUPO -->|"excedido"| R429["429 + Retry-After"]
     CUPO -->|"dentro del cupo"| PII["sanitizar_pii<br/>RUT, correo y móvil enmascarados"]
     PII --> DELIM["Texto delimitado como dato no confiable<br/>etiquetas reclamo_ciudadano"]
-    DELIM --> GP["Gemini principal<br/>gemini-3.8-flash · razonamiento low<br/>tiempo límite 20 s"]
-    GP -->|"503 o timeout: reintento a los 2 s"| GP
-    GP -->|"429 cuota agotada: de inmediato"| GR["Gemini respaldo<br/>gemini-3.5-flash-lite"]
+    DELIM --> GP["Gemini principal<br/>gemini-3.5-flash-lite<br/>tiempo límite 20 s"]
+    GP -->|"timeout o 504: reintento a los 2 s"| GP
+    GP -->|"429 sin cuota o 503 sobrecarga: de inmediato"| GR["Gemini respaldo<br/>gemini-3.8-flash · razonamiento low"]
     GP -->|"JSON recibido"| VAL["Validación<br/>Pydantic AnalisisIA + anti-inyección"]
     GR -->|"JSON recibido"| VAL
     GP -->|"falla sin presupuesto"| TM["Triaje manual<br/>pendiente, prioridad Alta, sin clasificar"]
@@ -63,16 +63,16 @@ flowchart TD
 sequenceDiagram
     autonumber
     participant API as API · triar_texto
-    participant P as gemini-3.8-flash
-    participant R as gemini-3.5-flash-lite
+    participant P as gemini-3.5-flash-lite
+    participant R as gemini-3.8-flash
     API->>P: intento 1 (límite 20 s)
     alt JSON válido
         P-->>API: análisis → triaje IA
-    else 429 cuota agotada
-        P-->>API: 429
+    else 429 sin cuota o 503 sobrecarga
+        P-->>API: 429 / 503
         API->>R: intento 2 inmediato (límite = lo que quede de 25 s)
         R-->>API: análisis o error
-    else 503 o timeout
+    else timeout o 504
         P-->>API: error transitorio
         API->>P: intento 2 tras 2 s (solo si quedan al menos 5 s)
     end
@@ -136,7 +136,7 @@ Vite en localhost fuera de producción), sin credenciales.
 | Intérprete | Python | 3.14.8 (local, venv limpio y `PYTHON_VERSION` de Render) |
 | Frontend (`package.json`) | react · react-dom · react-router-dom · lucide-react · radix-ui · tailwindcss · vite · typescript | ^19.2.0 · ^19.2.0 · ^7.18.4 · ^1.58.0 · ^1.8.1 · ^4.3.3 · ^7.1.0 (instalada 7.3.7) · ^5.9.0 |
 | Node.js | exigido por Vite 7.3.7 | `^20.19.0 \|\| >=22.12.0` |
-| Servicios externos | API de Gemini (plan gratuito) | modelos `gemini-3.8-flash` y `gemini-3.5-flash-lite` |
+| Servicios externos | API de Gemini (plan gratuito) | modelos `gemini-3.5-flash-lite` (principal) y `gemini-3.8-flash` (respaldo) |
 | Servicios externos | Render (API) · Vercel (frontend) | plan gratuito de Render; ver `render.yaml` y `vercel.json` |
 
 ---
@@ -148,8 +148,8 @@ Vite en localhost fuera de producción), sin credenciales.
 | **Plan gratuito de Gemini y datos personales** | Los términos de la API (sección *Unpaid Services*) indican que Google usa el contenido enviado y las respuestas para mejorar sus productos, que revisores humanos pueden leerlos y: *"Do not submit sensitive, confidential, or personal information to the Unpaid Services"*. | Solo datos sintéticos. Antes de usar casos reales (pilotos del plan a 90 días) hay que resolver este punto. |
 | **Enmascaramiento parcial de PII** | `sanitizar_pii()` cubre RUT, correos y móviles chilenos; nombres, direcciones y teléfonos fijos llegan al modelo sin enmascarar. | Aceptable solo con datos sintéticos. |
 | **Cuota gratuita** | Medición del 20-10-2026: 6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503` tras 41 s. | Modelo de respaldo, triaje manual y key de la demo en un proyecto de Google distinto (la cuota es por proyecto). |
-| **Latencia del modelo principal** | Mediana 17,1 s, rango 6,4–43,5 s (5 llamadas, 20-10-2026); 2 de 5 superaron el límite de 20 s. | Con carga similar, esos casos pasan a triaje manual (el respaldo solo se activa ante un 429); el ciudadano nunca espera más de ~25 s. |
-| **Precisión del respaldo** | `gemini-3.5-flash-lite`: mediana 2,5 s (4 llamadas) y criterios cumplidos, pero calificó el caso de datos de salud como infracción grave (10.000 UTM) y no gravísima (20.000 UTM) como el principal. | El Oficial revisa todo borrador; la bitácora indica qué modelo respondió. |
+| **Latencia** | Principal `gemini-3.5-flash-lite`: mediana 2,3 s, rango 1,7–2,6 s (8 llamadas, 21-10-2026). Respaldo `gemini-3.8-flash`: mediana 17,1 s, rango 6,4–43,5 s (5 llamadas, 20-10-2026); 2 de 5 superaron el límite de 20 s. | Si el respaldo no alcanza a responder, la solicitud pasa a triaje manual; el ciudadano nunca espera más de ~25 s. |
+| **Precisión del modelo ligero** | El 20-10-2026 calificó la cesión de datos de salud sin consentimiento como infracción grave (10.000 UTM) y no gravísima. Se agregó al prompt la regla explícita (art. 34 quáter prevalece) y el 21-10-2026 acertó 4 de 4; su justificación reproduce casi literal el ejemplo del prompt, así que el acierto en otras redacciones no está medido. | El Oficial revisa todo borrador; la bitácora indica qué modelo respondió; set de casos de prueba ciega en el plan a 90 días. |
 | **Almacenamiento en memoria** | Un solo proceso; los datos se pierden al reiniciar. Render gratuito duerme el servicio tras 15 min sin tráfico (despertar toma ~1 min). | Persistencia en el plan a 90 días. |
 | **Identidad del Oficial** | Token compartido; no hay usuarios nominativos y la bitácora vive en memoria (no es inmutable). | Usuarios con sesión y auditoría persistente en el plan a 90 días. |
 | **Rate limit evadible** | Detrás del proxy de Render se usa la primera IP de `X-Forwarded-For`, que un cliente puede falsificar (verificado en local). | Límite en el borde de la red en el plan a 90 días. |

@@ -33,7 +33,10 @@ from schemas import (
 
 load_dotenv()
 
-MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.8-flash")
+# Principal ligero desde el 21-10-2026: en 8 llamadas reales respondió en una
+# mediana de 2,3 s (rango 1,7-2,6 s) con la clasificación y el marco legal
+# correctos; gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
+MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.5-flash-lite")
 
 # Fallas y reintentos del LLM: solo tipo de error y código HTTP, nunca la API
 # key, el texto del ciudadano ni el mensaje del proveedor.
@@ -61,6 +64,11 @@ solicitud del titular es infracción leve (art. 34 bis). Comunicar o ceder datos
 consentimiento, o impedir u obstaculizar el ejercicio de los derechos, es grave \
 (art. 34 ter). Tratar, comunicar o ceder a sabiendas datos sensibles o de niños, \
 niñas y adolescentes es gravísima (art. 34 quáter).
+- Cuando una misma conducta encaja en dos categorías, se califica por la MÁS GRAVE. \
+En particular, si los datos comunicados o cedidos sin consentimiento son datos \
+sensibles (salud, diagnósticos, exámenes médicos, biométricos, vida sexual, origen \
+étnico, creencias) o de niños, niñas o adolescentes, la infracción es GRAVÍSIMA \
+(art. 34 quáter, hasta 20.000 UTM), nunca grave.
 
 Reglas que debes cumplir SIEMPRE:
 
@@ -79,6 +87,9 @@ POR QUÉ esa prioridad según el riesgo. Debe incluir literalmente la expresión
 "30 días corridos" y la multa máxima en UTM de la infracción que podría configurarse \
 según el marco legal anterior. Ejemplo: "Prioridad Alta: acceso con posible cesión \
 de datos a terceros sin consentimiento (infracción grave, hasta 10.000 UTM); plazo \
+legal de 30 días corridos (art. 11)." Si los datos cedidos son de salud: \
+"Prioridad Alta: cesión de datos de salud (datos sensibles) a terceros sin \
+consentimiento (infracción gravísima, art. 34 quáter, hasta 20.000 UTM); plazo \
 legal de 30 días corridos (art. 11)."
 4. resumen_ia: resumen objetivo (2 a 4 oraciones) del hecho, sin emitir juicio de \
 valor y sin inventar antecedentes.
@@ -217,7 +228,7 @@ def _config_razonamiento(modelo: str) -> types.ThinkingConfig | None:
 # Modelo de respaldo ante cuota agotada (429) o sobrecarga (503) del principal.
 # En el plan gratuito cada modelo tiene su propia cuota. Verificado en el
 # catálogo de la key el 20-10-2026. GOOGLE_GENAI_MODEL_FALLBACK="" o "ninguno" lo desactiva.
-_MODELO_RESPALDO_POR_DEFECTO = "gemini-3.5-flash-lite"
+_MODELO_RESPALDO_POR_DEFECTO = "gemini-3.8-flash"
 
 
 def _modelo_respaldo() -> str | None:
@@ -250,7 +261,8 @@ def detalle_modelo(modelo: str) -> str:
 # con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
 # se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
 _PRESUPUESTO_TOTAL_S = 25.0
-# Medido el 20-10-2026 con razonamiento "low": respuestas de 6,4 a 43,5 s. Con 20 s
+# Medido: gemini-3.5-flash-lite responde en 1,7-2,6 s (21-10-2026) y
+# gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s (20-10-2026). Con 20 s
 # entra la mayoría; el segundo intento sirve para fallas rápidas (429/503 en ~1 s).
 _TIMEOUT_LLAMADA_S = 20.0
 _ESPERA_REINTENTO_S = 2.0

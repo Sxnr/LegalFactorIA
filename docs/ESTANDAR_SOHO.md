@@ -16,15 +16,15 @@
 | 3 | **Minimización de datos personales** hacia el subprocesador de IA | ✅ | `sanitizar_pii()` enmascara RUT/correo/móvil antes del LLM; `pii_protegida` visible en el panel ([SECURITY.md §3.2](../SECURITY.md)). Nombres, direcciones y teléfonos fijos no se enmascaran (ver fila 13) |
 | 4 | **Datos de entrenamiento/operación:** todo el dato del sistema es sintético | ✅ | 3 semillas y demo 100 % ficticias; sin ingesta de personas reales |
 | 5 | **Defensa anti prompt-injection** (entrada y salida) | ✅ | 3 capas: aislamiento delimitado, saneo, validación de salida con rechazo ([SECURITY.md §3.1](../SECURITY.md)) |
-| 6 | **Disponibilidad y abuso del modelo** | ✅ | Rate limit 10 req/60 s por IP → 429 con `Retry-After`; modelo de respaldo (`gemini-3.5-flash-lite`) ante 429 y triaje manual si ambos fallan; espera máxima ~25 s (tests `TestModeloDeRespaldo`, `TestPresupuestoDeEspera`) |
+| 6 | **Disponibilidad y abuso del modelo** | ✅ | Rate limit 10 req/60 s por IP → 429 con `Retry-After`; modelo de respaldo (`gemini-3.8-flash`) ante 429 o 503 y triaje manual si ambos fallan; espera máxima ~25 s (tests `TestModeloDeRespaldo`, `TestPresupuestoDeEspera`) |
 | 7 | **Validación estructural de la IA** (sin generación libre confiable) | ✅ | Salida estructurada JSON (`response_schema`) + Pydantic V2 + enums estrictos |
 | 8 | **Sin agencia excesiva:** la IA no ejecuta acciones | ✅ | Sin herramientas, sin envíos, sin persistencia propia; solo propone texto |
-| 9 | **Tests automatizados de seguridad** | ✅ | `backend/test_security_and_api.py` — 75 tests con el LLM simulado, sin cuota (20-10-2026) |
+| 9 | **Tests automatizados de seguridad** | ✅ | `backend/test_security_and_api.py` — 78 tests con el LLM simulado, sin cuota (21-10-2026) |
 | 10 | **Transparencia al ciudadano** | ✅ | Nota de minimización y de revisión humana visibles en el formulario público |
 | 11 | **Secretos fuera del código** | ✅ | `.env` git-ignored; plantilla limpia en `.env.example` |
 | 12 | **Identidad del oficial y auditoría** | 🟡 Parcial | Token compartido `X-Admin-Token` (sin `ADMIN_TOKEN` configurado responde `503`) en bandeja, decisión y reset; bitácora por solicitud (recepción, PII, modelo que hizo el triaje, aprobación, rechazo y reapertura, con fecha); acta inmutable (`409` al resolver de nuevo). Tests: `TestAuthOficial`, `TestEdicionYBitacora`. Falta: usuarios nominativos y auditoría persistente con firma (§4) |
 | 13 | **Privacidad frente al proveedor del modelo** | ✅ MVP · 🔜 producción | En el plan gratuito de la API de Gemini, Google usa el contenido enviado y las respuestas para mejorar sus productos, revisores humanos pueden leerlos y los términos piden no enviar información personal ([términos de la API de Gemini](https://ai.google.dev/gemini-api/terms), sección *Unpaid Services*, consultados el 20-10-2026). Por eso: (a) `sanitizar_pii()` enmascara RUT, correo y móvil antes de enviar el texto; (b) el MVP usa solo datos sintéticos. Producción con datos reales: plan de la API con términos de privacidad de pago (§4) |
-| 14 | **Sesgo y variación del criterio de la IA** | 🟡 Riesgo identificado, no medido | Riesgos: la urgencia que asigna el modelo puede variar según cómo escribe el ciudadano (formalidad, ortografía, extensión), lo que no se ha medido; el sistema solo se ha probado con textos en español; el criterio también varía entre modelos (20-10-2026: ante el mismo caso de datos de salud, el principal lo calificó como infracción gravísima y el respaldo como grave). Mitigaciones existentes: revisión humana obligatoria antes de toda resolución (`schemas.ESTADO_HUMANO`, `PATCH …/estado`); el plazo legal lo calcula el código y no depende de la redacción (`plazos.py`); la bitácora registra qué modelo respondió; cada aprobación registra `editadoPorOficial`, base de la métrica de % de borradores aprobados sin edición (el indicador en el panel está pendiente) |
+| 14 | **Sesgo y variación del criterio de la IA** | 🟡 Riesgo identificado, no medido | Riesgos: la urgencia que asigna el modelo puede variar según cómo escribe el ciudadano (formalidad, ortografía, extensión), lo que no se ha medido; el sistema solo se ha probado con textos en español; el criterio también varía entre modelos (20-10-2026: ante el mismo caso de datos de salud, `gemini-3.8-flash` lo calificó como infracción gravísima y `gemini-3.5-flash-lite` como grave; tras explicitar en el prompt que el art. 34 quáter prevalece, el ligero acertó 4 de 4 el 21-10-2026, pero copiando casi literal el ejemplo del prompt). Mitigaciones existentes: revisión humana obligatoria antes de toda resolución (`schemas.ESTADO_HUMANO`, `PATCH …/estado`); el plazo legal lo calcula el código y no depende de la redacción (`plazos.py`); la bitácora registra qué modelo respondió; cada aprobación registra `editadoPorOficial`, base de la métrica de % de borradores aprobados sin edición (el indicador en el panel está pendiente) |
 | 15 | **Accesibilidad** | 🟡 Parcial (solo lo verificado en el código) | `index.html` declara `lang="es"`; el campo del reclamo tiene etiqueta asociada (`<Label htmlFor="reclamo">`) y texto de ayuda con `aria-describedby`; los avisos se anuncian con `role="status"` / `role="alert"` y `aria-live`; la fila expandible usa `aria-expanded` y `aria-controls`; el botón de aprobación marca `aria-busy` mientras guarda; los íconos decorativos llevan `aria-hidden`; los botones de `src/components/ui/` tienen foco visible (`focus-visible`). <!-- Joaquín: completar --> |
 
 ---
@@ -67,9 +67,9 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
   Rutas: `/` (portal ciudadano), `/admin` (bandeja del oficial).
 * **Backend:** FastAPI + Pydantic V2, en memoria (MVP), con healthcheck, token
   del Oficial, rate limit, cabeceras de seguridad y CORS por lista blanca.
-* **Modelo:** Gemini (`gemini-3.8-flash`) con prompt legal fijo; el reclamo del
+* **Modelo:** Gemini (`gemini-3.5-flash-lite`) con prompt legal fijo; el reclamo del
   ciudadano viaja delimitado como dato no confiable, con RUT, correo y móvil
-  enmascarados. Ante un 429 responde el respaldo (`gemini-3.5-flash-lite`); si
+  enmascarados. Ante un 429 o 503 responde el respaldo (`gemini-3.8-flash`); si
   ambos fallan, la solicitud entra con triaje manual.
 * **Contrato único:** `src/lib/types.ts` ↔ bloque `frontend` del backend.
 * **Detalle completo** (flujo Mermaid, endpoints, modelos, datos y límites):
@@ -82,8 +82,8 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 ### Días 0–30 · Validar el cupcake (adquisición y confianza)
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
-  MVP actual: 20 min → 17,1 s de triaje IA por caso (mediana de 5 llamadas reales
-  con texto sintético, 20-10-2026; rango 6,4–43,5 s), con casos reales (sintéticos o des-anonimizados).
+  MVP actual: 20 min → 2,3 s de triaje IA por caso (mediana de 8 llamadas reales
+  a `gemini-3.5-flash-lite` con texto sintético, 21-10-2026; rango 1,7–2,6 s), con casos reales (sintéticos o des-anonimizados).
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.
 * Documentar lecciones de UX del oficial (¿qué campos faltan en la tabla?).

@@ -24,11 +24,9 @@ services:
       - key: DEMO_MODE
         value: "true"
       - key: GOOGLE_GENAI_MODEL
-        value: gemini-3.8-flash
-      - key: GOOGLE_GENAI_MODEL_FALLBACK
         value: gemini-3.5-flash-lite
-      - key: GEMINI_THINKING_LEVEL
-        value: low
+      - key: GOOGLE_GENAI_MODEL_FALLBACK
+        value: gemini-3.8-flash
       # Key de un proyecto de Google distinto al de desarrollo (la cuota es por proyecto).
       - key: GOOGLE_API_KEY
         sync: false

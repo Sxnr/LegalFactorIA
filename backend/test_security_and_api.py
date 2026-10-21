@@ -651,9 +651,9 @@ class TestModeloDeRespaldo(BaseAPITest):
         sin_variable = {k: v for k, v in os.environ.items() if k != "GOOGLE_GENAI_MODEL_FALLBACK"}
         # Con el principal por defecto (un backend/.env local puede fijar otro).
         with patch.dict(os.environ, sin_variable, clear=True), patch.object(
-            arco_service, "MODELO", "gemini-3.8-flash"
+            arco_service, "MODELO", "gemini-3.5-flash-lite"
         ):
-            self.assertEqual(arco_service._modelo_respaldo(), "gemini-3.5-flash-lite")
+            self.assertEqual(arco_service._modelo_respaldo(), "gemini-3.8-flash")
         with patch.dict(os.environ, {"GOOGLE_GENAI_MODEL_FALLBACK": arco_service.MODELO}):
             self.assertIsNone(arco_service._modelo_respaldo())
 
@@ -1009,6 +1009,14 @@ class TestContenidoLegal(TestCase):
         requeridos = ("30 días corridos", "UTM", "art. 5", "art. 9", "art. 11", "art. 34 bis", "art. 35")
         for requerido in requeridos:
             self.assertIn(requerido, prompt)
+
+    def test_prompt_califica_datos_sensibles_cedidos_como_gravisima(self) -> None:
+        # Medido el 20-10-2026: el modelo ligero calificó como grave la cesión de
+        # datos de salud sin consentimiento; el prompt explicita la regla.
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("MÁS GRAVE", prompt)
+        self.assertIn("datos de salud", prompt)
+        self.assertRegex(prompt, r"GRAVÍSIMA\s+\(art\. 34 quáter, hasta 20\.000 UTM\), nunca grave")
 
     def test_esquema_que_ve_el_llm_pide_plazo_corrido_y_utm(self) -> None:
         descripcion = AnalisisIA.model_fields["justificacion_urgencia"].description or ""

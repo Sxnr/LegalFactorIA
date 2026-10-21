@@ -102,10 +102,12 @@ auditoría inmutable y WAF.
 El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en una medición del 20-10-2026,
 6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503 UNAVAILABLE`. Mitigación:
 
-1. **Modelo de respaldo.** Si el modelo principal (`GOOGLE_GENAI_MODEL`, `gemini-3.8-flash`) responde 429, la API
-   reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK` (`gemini-3.5-flash-lite`), que tiene cuota propia.
-   La bitácora registra qué modelo hizo el triaje. Medición del 20-10-2026 del respaldo: 4 de 4 llamadas correctas
-   (clasificación, prioridad Alta en el caso de datos de salud, "30 días corridos" y multas en UTM), mediana 2,5 s.
+1. **Modelo de respaldo.** Si el modelo principal (`GOOGLE_GENAI_MODEL`, `gemini-3.5-flash-lite`) responde 429
+   (sin cuota) o 503 (sobrecarga), la API reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK`
+   (`gemini-3.8-flash`, razonamiento `low`), que tiene cuota propia. La bitácora registra qué modelo hizo el triaje.
+   Medición del 21-10-2026 del principal: 8 de 8 llamadas correctas (clasificación, "30 días corridos", multas en
+   UTM y, en el caso de datos de salud cedidos sin consentimiento, prioridad Alta e infracción gravísima por el
+   art. 34 quáter), mediana 2,3 s.
 2. **Triaje manual garantizado.** Si ambos modelos fallan o se agota el presupuesto de ~25 s, la solicitud entra
    igual: `pendiente`, marcada `triajeManual`, para que el Oficial la clasifique y redacte la resolución. Ninguna
    solicitud se pierde y el ciudadano nunca recibe un 5xx.
