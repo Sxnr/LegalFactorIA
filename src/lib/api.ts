@@ -28,11 +28,20 @@ export const INTERVALO_REINTENTO_MS = 5_000;
 const TIMEOUT_CONSULTA_MS = 10_000; // GET (salud y bandeja)
 const TIMEOUT_ANALISIS_MS = 40_000; // POST: el backend responde en ≤ ~25 s
 
+/**
+ * Por qué no hubo respuesta: `red` = el navegador rechazó la petición al tiro
+ * (sin red o un bloqueador como Brave); `tiempo` = se agotó el tiempo límite
+ * (la petición pudo llegar); `arranque` = el hosting respondió que aún no está listo.
+ */
+export type MotivoConexion = 'red' | 'tiempo' | 'arranque';
+
 /** El servidor no respondió (caído, despertando o sin red); no es un error de la solicitud. */
 export class ErrorConexion extends Error {
-  constructor(mensaje = 'No hay conexión con el servidor.') {
+  readonly motivo: MotivoConexion;
+  constructor(motivo: MotivoConexion, mensaje = 'No hay conexión con el servidor.') {
     super(mensaje);
     this.name = 'ErrorConexion';
+    this.motivo = motivo;
   }
 }
 
@@ -61,47 +70,60 @@ async function pedir(url: string, init: RequestInit, timeoutMs: number): Promise
   let respuesta: Response;
   try {
     respuesta = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  } catch {
-    throw new ErrorConexion();
+  } catch (exc) {
+    const porTiempo = exc instanceof DOMException && exc.name === 'TimeoutError';
+    throw new ErrorConexion(porTiempo ? 'tiempo' : 'red');
   }
-  if (ESTADOS_DE_ARRANQUE.includes(respuesta.status)) throw new ErrorConexion();
+  if (ESTADOS_DE_ARRANQUE.includes(respuesta.status)) throw new ErrorConexion('arranque');
   if (respuesta.status === 503 && !(await es503DelBackend(respuesta))) {
-    throw new ErrorConexion();
+    throw new ErrorConexion('arranque');
   }
   return respuesta;
 }
 
-/** ¿Responde /health ahora? */
-async function servidorDisponible(): Promise<boolean> {
+type Disponibilidad = 'ok' | MotivoConexion;
+
+/**
+ * ¿Responde el servidor ahora? Usa /api/estado y no /health: Brave y otros
+ * bloqueadores de anuncios bloquean las URL que terminan en /health.
+ */
+async function consultarServidor(): Promise<Disponibilidad> {
   try {
-    return (await pedir(`${API_BASE}/health`, {}, TIMEOUT_CONSULTA_MS)).ok;
-  } catch {
-    return false;
+    const respuesta = await pedir(`${API_BASE}/api/estado`, {}, TIMEOUT_CONSULTA_MS);
+    return respuesta.ok ? 'ok' : 'arranque';
+  } catch (exc) {
+    return exc instanceof ErrorConexion ? exc.motivo : 'red';
   }
 }
 
 /** Ping sin esperar respuesta: despierta el backend apenas se abre la página. */
 export function despertarServidor(): void {
-  void servidorDisponible();
+  void consultarServidor();
 }
 
 /**
- * Espera a que /health responda, reintentando cada 5 s hasta ~90 s.
+ * Espera a que el servidor responda, reintentando cada 5 s hasta ~90 s.
  * `alEsperar` se llama solo si el primer intento falla (para mostrar el aviso).
+ * - `listo`: respondió.
+ * - `rechazado`: el navegador rechazó la primera consulta al tiro (bloqueador o
+ *   sin red); no tiene sentido esperar: quien llama intenta la petición real.
+ * - `agotado`: no respondió en ~90 s.
  */
 export async function esperarServidor(
   alEsperar: () => void,
   senal?: AbortSignal,
-): Promise<boolean> {
+): Promise<'listo' | 'rechazado' | 'agotado'> {
   const inicio = Date.now();
-  if (await servidorDisponible()) return true;
+  const primera = await consultarServidor();
+  if (primera === 'ok') return 'listo';
+  if (primera === 'red') return 'rechazado';
   alEsperar();
   while (Date.now() - inicio < ESPERA_ARRANQUE_MS) {
     await new Promise((fin) => setTimeout(fin, INTERVALO_REINTENTO_MS));
-    if (senal?.aborted) return false;
-    if (await servidorDisponible()) return true;
+    if (senal?.aborted) return 'agotado';
+    if ((await consultarServidor()) === 'ok') return 'listo';
   }
-  return false;
+  return 'agotado';
 }
 
 /** Clave de sessionStorage donde el Oficial guarda su token (pestaña actual). */

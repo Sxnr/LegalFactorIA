@@ -1,5 +1,7 @@
 // Acuse de recibo: el feedback final del ciudadano. El "sello" de oficina
 // certifica que el papel entró al sistema; la respuesta llega de una persona.
+// Solo folio, fecha, estado, derecho y plazo: la urgencia es una clasificación
+// interna para ordenar la bandeja del Oficial y no se muestra al ciudadano.
 
 import { Check, Clock3, FileText } from 'lucide-react';
 import {
@@ -13,7 +15,6 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { DerechoBadge } from '@/components/shared/DerechoBadge';
 import { EstadoBadge } from '@/components/shared/EstadoBadge';
-import { UrgencyBadge } from '@/components/shared/UrgencyBadge';
 import { formatearFecha, formatearHora } from '@/lib/formato';
 import type { Solicitud } from '@/lib/types';
 
@@ -24,7 +25,7 @@ const PASOS = [
 ] as const;
 
 export function AcuseRecibo({ solicitud }: { solicitud: Solicitud }) {
-  // Sin triaje IA no hay derecho ni urgencia que mostrar: lo decide una persona.
+  // Sin triaje IA no hay derecho que mostrar: lo identifica una persona.
   const sinClasificar = solicitud.triajeManual === true || solicitud.tipoDerecho === null;
   return (
     <Card className="border border-stone-300 bg-white shadow-sm" aria-live="polite">
@@ -72,24 +73,14 @@ export function AcuseRecibo({ solicitud }: { solicitud: Solicitud }) {
               </dd>
             </div>
           ) : (
-            <>
-              <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
-                  Derecho ejercido
-                </dt>
-                <dd className="mt-0.5">
-                  <DerechoBadge tipo={solicitud.tipoDerecho} />
-                </dd>
-              </div>
-              <div>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
-                  Urgencia asignada
-                </dt>
-                <dd className="mt-0.5">
-                  <UrgencyBadge urgencia={solicitud.urgencia} />
-                </dd>
-              </div>
-            </>
+            <div className="sm:col-span-2">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                Derecho ejercido
+              </dt>
+              <dd className="mt-0.5">
+                <DerechoBadge tipo={solicitud.tipoDerecho} />
+              </dd>
+            </div>
           )}
           {solicitud.plazo && (
             <div className="sm:col-span-2">

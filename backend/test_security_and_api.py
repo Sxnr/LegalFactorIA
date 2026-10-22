@@ -207,6 +207,29 @@ class TestSaludYCabeceras(BaseAPITest):
         self.assertEqual(cuerpo["estado"], "ok")
         self.assertEqual(cuerpo["servicio"], "legalfactoria-api")
 
+    def test_health_informa_el_commit_desplegado_en_render(self) -> None:
+        entorno = {"RENDER_GIT_COMMIT": "a171bfc60a1f9912bc8a210c17f1db2e4f14740d",
+                   "RENDER_GIT_BRANCH": "feature/integracion-mvp"}
+        with patch.dict(os.environ, entorno):
+            cuerpo = self.api_anonimo.get("/health").json()
+        self.assertEqual(cuerpo["commit"], "a171bfc")
+        self.assertEqual(cuerpo["rama"], "feature/integracion-mvp")
+
+    def test_health_sin_render_informa_commit_nulo(self) -> None:
+        sin_render = {k: v for k, v in os.environ.items() if not k.startswith("RENDER_GIT_")}
+        with patch.dict(os.environ, sin_render, clear=True):
+            cuerpo = self.api_anonimo.get("/health").json()
+        self.assertIsNone(cuerpo["commit"])
+        self.assertIsNone(cuerpo["rama"])
+
+    def test_api_estado_es_publico_y_responde_igual_que_health(self) -> None:
+        with patch.dict(os.environ, {"RENDER_GIT_COMMIT": "0123456789abcdef"}):
+            estado = self.api_anonimo.get("/api/estado")
+            salud = self.api_anonimo.get("/health")
+        self.assertEqual(estado.status_code, 200)
+        self.assertEqual(estado.json(), salud.json())
+        self.assertEqual(estado.json()["commit"], "0123456")
+
     def test_cabeceras_de_seguridad_en_api(self) -> None:
         respuesta = self.api.get("/api/solicitudes")
         self.assertEqual(respuesta.status_code, 200)

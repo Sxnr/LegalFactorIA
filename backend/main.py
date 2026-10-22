@@ -183,10 +183,35 @@ def requerir_demo() -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
+def _estado_servicio() -> dict[str, str | None]:
+    """Salud del servicio y versión desplegada (contrato §4 bis).
+
+    Render define RENDER_GIT_COMMIT y RENDER_GIT_BRANCH en cada despliegue: así
+    se verifica qué commit corre en producción sin gastar cuota del LLM. En
+    local no existen y se informan como null.
+    """
+    commit = os.getenv("RENDER_GIT_COMMIT", "").strip()
+    rama = os.getenv("RENDER_GIT_BRANCH", "").strip()
+    return {
+        "estado": "ok",
+        "servicio": "legalfactoria-api",
+        "version": "0.1.0",
+        "commit": commit[:7] or None,
+        "rama": rama or None,
+    }
+
+
 @app.get("/health", tags=["salud"])
-def healthcheck() -> dict[str, str]:
+def healthcheck() -> dict[str, str | None]:
     """Healthcheck sin autenticación para sondeos de infraestructura."""
-    return {"estado": "ok", "servicio": "legalfactoria-api", "version": "0.1.0"}
+    return _estado_servicio()
+
+
+@app.get("/api/estado", tags=["salud"])
+def estado() -> dict[str, str | None]:
+    """Lo mismo que /health en una ruta neutra para el frontend: algunos
+    bloqueadores de anuncios (Brave) bloquean las URL que terminan en /health."""
+    return _estado_servicio()
 
 
 @app.post(

@@ -75,12 +75,14 @@ export default function SolicitudPage() {
     setSinConexion(false);
     setResultado(null);
     try {
-      const listo = await esperarServidor(() => setConectando(true), cancelacion.current.signal);
+      const espera = await esperarServidor(() => setConectando(true), cancelacion.current.signal);
       setConectando(false);
-      if (!listo) {
+      if (espera === 'agotado') {
         setSinConexion(true);
         return;
       }
+      // 'listo', o 'rechazado' (un bloqueador o la red cortó la comprobación
+      // previa): se intenta el envío igual; si tampoco llega, se avisa abajo.
       setResultado(await analizarSolicitud(limpio));
     } catch (exc) {
       if (exc instanceof ErrorConexion) setSinConexion(true);
