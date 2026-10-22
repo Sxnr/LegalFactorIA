@@ -75,10 +75,17 @@ Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 
 ## 4. Demo en vivo
 
+Capturas a 1440×900 contra el backend local, con datos sintéticos.
+
 | 01 · Formulario | 02 · Bandeja | 03 · Aprobación |
 |:--|:--|:--|
-| ![Formulario ARCO+ con texto cargado](docs/capturas/captura-01-formulario.png) | ![Bandeja con detalle expandido](docs/capturas/captura-02-bandeja.png) | ![SOL-001 aprobada, 01 aprobadas](docs/capturas/captura-03-aprobado.png) |
-| `/` · texto libre · cero fricción | `/admin` · badges + justificación + borrador | Pendiente → Aprobado · 1 clic |
+| ![Formulario ARCO+ con un reclamo sintético escrito y el marco legal (arts. 5 a 9, 30 días corridos)](docs/capturas/captura-01-formulario.png) | ![Bandeja del Oficial con el semáforo de plazo: SOL-001 quedan 3 días en rojo, SOL-002 quedan 8 en ámbar, SOL-003 holgado](docs/capturas/captura-02-bandeja.png) | ![SOL-001 aprobada con edición del Oficial, aviso de confirmación y plazo cerrado](docs/capturas/captura-03-aprobado.png) |
+| `/` · texto libre · cero fricción | `/admin` · plazo + urgencia con su porqué | Pendiente → Aprobada · 1 clic |
+
+| 04 · Expediente | 05 · Acta | 06 · Triaje manual |
+|:--|:--|:--|
+| ![Expediente de SOL-001 con el reclamo, la bitácora en hora de Chile y el borrador editado marcado como Modificado](docs/capturas/captura-04-expediente.png) | ![Resolución aprobada de SOL-001 con la bitácora completa y los botones Copiar acta y Descargar acta-SOL-001.txt](docs/capturas/captura-05-acta.png) | ![SOL-004 sin triaje IA: derecho Por clasificar, motivo para el Oficial y editor vacío para redactar la resolución](docs/capturas/captura-06-triaje-manual.png) |
+| borrador editable · "Restaurar borrador IA" | copiar o descargar `.txt` | si la IA no responde, decide el Oficial |
 
 La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacion_mvp.md) (Marp) con su export en [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf).
 
