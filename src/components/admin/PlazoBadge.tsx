@@ -5,19 +5,21 @@
 
 import { cn } from '@/lib/utils';
 import { formatearDiaMes } from '@/lib/formato';
+import { evaluarRespuesta } from '@/lib/plazo';
 import type { Estado, PlazoLegal } from '@/lib/types';
 
 const LIMITE_ROJO = 5;
 const LIMITE_AMBAR = 10;
 
-type Tramo = 'vencido' | 'rojo' | 'ambar' | 'holgado' | 'cerrado';
+type Tramo = 'vencido' | 'rojo' | 'ambar' | 'holgado' | 'cerrado' | 'fuera';
 
 const CLASES: Record<Tramo, string> = {
   vencido: 'border-l-red-800 bg-red-50 text-red-900 font-bold',
   rojo: 'border-l-red-700 text-red-800 font-bold',
   ambar: 'border-l-amber-500 text-amber-900 font-semibold',
   holgado: 'border-l-stone-300 text-stone-600',
-  cerrado: 'border-l-stone-200 text-stone-400',
+  cerrado: 'border-l-stone-300 text-stone-500',       // respondida dentro de plazo
+  fuera: 'border-l-red-800 text-red-900 font-semibold', // respondida fuera de plazo
 };
 
 function tramoDe(plazo: PlazoLegal, estado: Estado): Tramo {
@@ -37,11 +39,13 @@ function textoRestante(dias: number): string {
 interface Props {
   plazo: PlazoLegal;
   estado: Estado;
+  resueltoEn?: string | null; // firma humana: se compara con el vencimiento
   className?: string;
 }
 
-export function PlazoBadge({ plazo, estado, className }: Props) {
-  const tramo = tramoDe(plazo, estado);
+export function PlazoBadge({ plazo, estado, resueltoEn, className }: Props) {
+  const respuesta = estado === 'pendiente' ? null : evaluarRespuesta(plazo, resueltoEn);
+  const tramo: Tramo = respuesta && !respuesta.dentroDePlazo ? 'fuera' : tramoDe(plazo, estado);
   const vence = formatearDiaMes(plazo.venceEl);
   return (
     <span
@@ -53,8 +57,16 @@ export function PlazoBadge({ plazo, estado, className }: Props) {
         className,
       )}
     >
-      {tramo === 'cerrado' ? (
-        <>Plazo cerrado · vencía {vence}</>
+      {respuesta ? (
+        respuesta.dentroDePlazo ? (
+          <>Respondida {formatearDiaMes(respuesta.respondidaEl)} · dentro de plazo</>
+        ) : (
+          <>
+            Respondida {formatearDiaMes(respuesta.respondidaEl)} · fuera de plazo (vencía {vence})
+          </>
+        )
+      ) : tramo === 'cerrado' ? (
+        <>Resuelta · vencía {vence}</>
       ) : (
         <>
           Vence {vence} · {textoRestante(plazo.diasRestantes)}

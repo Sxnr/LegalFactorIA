@@ -87,7 +87,13 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
           <span className="block text-[11px] font-normal text-stone-500">
             {formatearFecha(solicitud.createdAt)} · {formatearHora(solicitud.createdAt)}
           </span>
-          {solicitud.plazo && <PlazoBadge plazo={solicitud.plazo} estado={solicitud.estado} />}
+          {solicitud.plazo && (
+            <PlazoBadge
+              plazo={solicitud.plazo}
+              estado={solicitud.estado}
+              resueltoEn={solicitud.resueltoEn}
+            />
+          )}
         </TableCell>
 
         <TableCell className="align-top max-md:block max-md:justify-self-end max-md:px-1">
