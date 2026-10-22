@@ -9,7 +9,7 @@ Todos opcionales para retrocompatibilidad. `createdAt` (existente) es la fecha d
 ```ts
 export interface PlazoLegal {
   diasCorridos: number;      // 30
-  articulo: string;          // "Art. 7 Ley 19.628 (mod. Ley 21.719)" según tipoDerecho
+  articulo: string;          // "Art. 7 Ley 19.628 (mod. Ley 21.719)" según tipoDerecho; en triaje manual, el del plazo (Art. 11)
   articuloPlazo: string;     // "Art. 11 Ley 19.628 (mod. Ley 21.719)"
   venceEl: string;           // 23:59:59 del día 30 con offset de Chile, ej. "2026-10-23T23:59:59-03:00"
   diasRestantes: number;     // último día − hoy, ambos en America/Santiago; recalculado en cada GET; negativo si venció
@@ -22,7 +22,7 @@ export type EventoBitacoraTipo =
 export interface EventoBitacora {
   evento: EventoBitacoraTipo;
   en: string;                // ISO UTC
-  detalle?: string;          // p. ej. "RUT · EMAIL", "gemini-3.5-flash-lite", "Editada por Oficial"
+  detalle?: string | null;   // p. ej. "RUT · EMAIL", "gemini-3.5-flash-lite", "Editada por Oficial"; null si no aplica (p. ej. "recibida")
                              // triaje_ia con respaldo: "gemini-3.8-flash (respaldo: gemini-3.5-flash-lite no disponible)"
 }
 
@@ -36,7 +36,8 @@ triajeManual?: boolean;              // true si el LLM no respondió: la solicit
 motivoTriajeManual?: string | null;  // tipo de error y código HTTP, ej. "ServerError HTTP 503 UNAVAILABLE"
 ```
 
-- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`.
+- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`. En ese caso
+  `plazo.articulo` repite el artículo del plazo (Art. 11), porque aún no hay derecho clasificado.
 
 - `borradorResolucion` (existente) = borrador **vigente/final**. El campo raíz `borrador_resolucion` se mantiene sincronizado.
 - Mapeo de artículos (`tipoDerecho` → `plazo.articulo`): acceso → Art. 5 · rectificacion → Art. 6 ·
