@@ -1,11 +1,14 @@
 // Sala "panel administrativo": human-in-the-loop sobre las solicitudes IA.
 // La lógica de datos no cambia; la lectura pasa a tabla de expedientes.
 
-import { useCallback, useEffect, useState } from 'react';
-import { RotateCcw, ServerCrash, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RotateCcw, ServerCrash, ShieldCheck, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
+  ESPERA_ARRANQUE_MS,
+  INTERVALO_REINTENTO_MS,
   cambiarEstado,
+  despertarServidor,
   listarSolicitudes,
   reiniciarDemo,
   type ErrorBloqueo,
@@ -15,6 +18,10 @@ import { SolicitudTable } from '@/components/admin/SolicitudTable';
 import type { Estado, Solicitud } from '@/lib/types';
 
 type Aviso = { tipo: 'ok' | 'error'; mensaje: string };
+
+// Producción: si el backend no responde se reintenta solo (Render gratuito tarda
+// hasta ~1 min en despertar); pasado el plazo, queda el botón "Reintentar".
+type Conexion = 'ok' | 'conectando' | 'sin-conexion';
 
 // Los chips de resumen son también filtros de la bandeja.
 type Filtro = 'todas' | 'pendientes' | 'alta' | 'aprobadas';
@@ -47,6 +54,9 @@ export default function DashboardPage() {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [demoDisponible, setDemoDisponible] = useState(DEMO_HABILITADA);
   const [reiniciando, setReiniciando] = useState(false);
+  const [conexion, setConexion] = useState<Conexion>('ok');
+  const [intentos, setIntentos] = useState(0);
+  const inicioEspera = useRef<number | null>(null);
 
   const recargar = useCallback(async () => {
     setCargandoLista(true);
@@ -54,14 +64,39 @@ export default function DashboardPage() {
       solicitudes: lista,
       fuente: origen,
       error,
+      sinConexion,
     } = await listarSolicitudes();
     setSolicitudes(error ? [] : lista);
     setFuente(origen);
     setBloqueo(error);
     setCargandoLista(false);
+    if (sinConexion) {
+      inicioEspera.current ??= Date.now();
+      const dentroDelPlazo = Date.now() - inicioEspera.current < ESPERA_ARRANQUE_MS;
+      setConexion(dentroDelPlazo ? 'conectando' : 'sin-conexion');
+      setIntentos((n) => n + 1);
+    } else {
+      inicioEspera.current = null;
+      setConexion('ok');
+      setIntentos(0);
+    }
   }, []);
 
   useEffect(() => {
+    despertarServidor();
+    void recargar();
+  }, [recargar]);
+
+  // Reintento automático: cada intento fallido agenda el siguiente.
+  useEffect(() => {
+    if (conexion !== 'conectando') return;
+    const temporizador = window.setTimeout(() => void recargar(), INTERVALO_REINTENTO_MS);
+    return () => window.clearTimeout(temporizador);
+  }, [conexion, intentos, recargar]);
+
+  const reintentarConexion = useCallback(() => {
+    inicioEspera.current = null;
+    setIntentos(0);
     void recargar();
   }, [recargar]);
 
@@ -169,7 +204,13 @@ export default function DashboardPage() {
 
       <SelloSeguridad />
 
-      {bloqueo ? (
+      {conexion !== 'ok' ? (
+        <PanelConectando
+          agotado={conexion === 'sin-conexion'}
+          cargando={cargandoLista}
+          onReintentar={reintentarConexion}
+        />
+      ) : bloqueo ? (
         bloqueo.codigo === 401 ? (
           <div className="mt-5">
             <PantallaAcceso mensajeError={bloqueo.mensaje} onAcceso={trasAcceso} />
@@ -234,12 +275,12 @@ export default function DashboardPage() {
 
           <ImpactoNegocio total={solicitudes.length} />
 
-          {fuente === 'mock' && (
+          {fuente === 'mock' && import.meta.env.DEV && (
             <p
               role="status"
               className="mb-4 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700"
             >
-              Backend no disponible — mostrando datos de demostración. Arranca la API
+              Desarrollo: backend no disponible, mostrando datos de prueba. Arranca la API
               con <code className="font-mono text-xs">uvicorn main:app</code> desde{' '}
               <code className="font-mono text-xs">backend/</code>.
             </p>
@@ -281,6 +322,52 @@ export default function DashboardPage() {
         </>
       )}
     </main>
+  );
+}
+
+// Backend sin respuesta en producción: nunca datos de prueba. Aviso calmo
+// mientras se reintenta solo; si se agota la espera, queda el botón.
+function PanelConectando({
+  agotado,
+  cargando,
+  onReintentar,
+}: {
+  agotado: boolean;
+  cargando: boolean;
+  onReintentar: () => void;
+}) {
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className="mt-5 border border-stone-300 border-l-4 border-l-stone-900 bg-white p-6"
+    >
+      <h2 className="flex items-center gap-2 font-heading text-lg font-semibold text-stone-900">
+        {agotado ? (
+          <Unplug aria-hidden="true" className="size-4" />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
+          />
+        )}
+        {agotado ? 'No fue posible conectar con el servidor' : 'Conectando con el servidor…'}
+      </h2>
+      <p className="mt-2 text-sm text-stone-600">
+        {agotado
+          ? 'El servidor no respondió en 90 segundos. Vuelve a intentarlo en unos momentos.'
+          : 'Puede tardar hasta un minuto la primera vez. Reintentamos automáticamente.'}
+      </p>
+      <Button
+        variant="outline"
+        onClick={onReintentar}
+        disabled={cargando}
+        aria-busy={cargando}
+        className="mt-4 border-stone-300 bg-white text-stone-900 hover:bg-stone-100"
+      >
+        Reintentar
+      </Button>
+    </section>
   );
 }
 
