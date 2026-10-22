@@ -1,4 +1,4 @@
-// Bandeja de expedientes: la tabla es el escenario del triaje IA (~4 s por caso).
+// Bandeja de expedientes: la tabla es el escenario del triaje IA (~4 s por caso, medición interna).
 // Encabezados mono como formulario oficial; una fila por solicitud, expandible.
 
 import { Link } from 'react-router-dom';

@@ -464,13 +464,13 @@ function SelloSeguridad() {
   );
 }
 
-// Métrica Norte del pitch: impacto de negocio calculado en vivo de la bandeja.
-// Triaje manual (20 min: lectura 3 + validación 5 + análisis legal 5 + redacción 7)
-// → triaje IA más la aprobación de una persona (human-in-the-loop). El tiempo de
-// IA es la mediana medida el 21-10-2026 con el borrador como resolución de fondo:
-// 2 llamadas reales, 3,4 y 3,7 s.
+// Métrica Norte del pitch, con etiquetas honestas: nadie ha usado el panel en
+// trabajo real todavía. Los 20 min del triaje manual (lectura 3 + validación 5 +
+// análisis legal 5 + redacción 7) son una ESTIMACIÓN, y por eso el ahorro también;
+// validarlo es el objetivo del piloto (plan a 90 días). El tiempo de IA es una
+// MEDICIÓN INTERNA: 3 llamadas reales el 21-10-2026, 3,4-3,7 s.
 const MINUTOS_MANUALES_POR_CASO = 20;
-const SEGUNDOS_IA_POR_CASO = '3,6';
+const SEGUNDOS_IA_POR_CASO = '~4';
 
 function formatearAhorro(minutos: number): string {
   const horas = Math.floor(minutos / 60);
@@ -496,20 +496,20 @@ function ImpactoNegocio({ total }: { total: number }) {
           Impacto de negocio · métrica norte
         </h2>
         <p className="font-mono text-[11px] text-stone-500">
-          triaje manual {MINUTOS_MANUALES_POR_CASO} min → IA {SEGUNDOS_IA_POR_CASO} s (mediana medida) + aprobación humana
+          {MINUTOS_MANUALES_POR_CASO} min manuales (estimado) → IA {SEGUNDOS_IA_POR_CASO} s (medición interna) + aprobación humana
         </p>
       </div>
 
       <dl className="grid gap-px bg-stone-200 sm:grid-cols-3">
         <Metrica
-          etiqueta="Tiempo ahorrado en la bandeja"
+          etiqueta="Tiempo ahorrado (estimado)"
           valor={formatearAhorro(minutosAhorrados)}
-          nota={`${total} caso(s) × ${MINUTOS_MANUALES_POR_CASO} min manuales`}
+          nota={`${total} caso(s) × ${MINUTOS_MANUALES_POR_CASO} min manuales estimados`}
         />
         <Metrica
-          etiqueta="Ahorro en horas-hombre legales"
+          etiqueta="Horas-hombre legales (estimado)"
           valor={`${horasHombre} h`}
-          nota="lectura 3 + validación 5 + análisis 5 + redacción 7 min"
+          nota="estimación por caso: lectura 3 + validación 5 + análisis 5 + redacción 7 min"
         />
         <Metrica
           etiqueta="Exposición a multas · art. 35"

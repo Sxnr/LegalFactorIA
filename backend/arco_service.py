@@ -35,7 +35,7 @@ load_dotenv()
 
 # Principal ligero desde el 21-10-2026: clasificación y marco legal correctos en
 # 8 llamadas reales; con el borrador como resolución de fondo responde en 3,4-3,7 s
-# (2 llamadas). gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
+# (3 llamadas). gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
 MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.5-flash-lite")
 
 # Fallas y reintentos del LLM: solo tipo de error y código HTTP, nunca la API

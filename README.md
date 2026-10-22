@@ -34,11 +34,12 @@ Las empresas en Chile deben atender los derechos ARCO+ de los titulares (Acceso,
 LegalFactorIA convierte el texto libre de un ciudadano en un expediente listo para decidir:
 
 ```
-ciudadano escribe 20 min de trabajo  →  IA en ≈17 s (clase, urgencia, resumen, borrador)
-                                                    →  Oficial aprueba en 1 clic
+ciudadano escribe  →  IA en ~4 s (derecho, urgencia, resumen, resolución)
+                  →  Oficial revisa y aprueba en 1 clic
+   (~20 min de triaje manual estimado; el ahorro se valida en el piloto)
 ```
 
-* **De 20 minutos a ≈17 segundos** de triaje por caso (ver §3).
+* **Triaje IA en ~4 s por caso** (medición interna); el ahorro frente a los ~20 min manuales estimados es la hipótesis que valida el piloto (ver §3).
 * **Explicable:** cada urgencia llega con `justificacionUrgencia` — *por qué* es Alta/Media/Baja, con plazo legal y exposición en UTM.
 * **Cero fricción ciudadana:** un solo campo de texto, sin formularios extensos ni login.
 * **Humano en el loop:** toda respuesta de la IA nace con `estado: "Pendiente de aprobación humana"`; la IA nunca le responde al ciudadano.
@@ -47,9 +48,9 @@ ciudadano escribe 20 min de trabajo  →  IA en ≈17 s (clase, urgencia, resume
 
 ## 3. Caso de negocio · Métrica Norte
 
-**Métrica Norte: de 20 minutos manuales a ≈17 segundos con IA + aprobación humana.**
+**Métrica Norte (hipótesis a validar en el piloto del plan a 90 días): de ~20 minutos de triaje manual (estimado) a ~4 s de triaje IA (medición interna) más la aprobación humana.** Nadie ha usado todavía el sistema en trabajo real: los minutos manuales y el ahorro son estimaciones del equipo.
 
-Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
+Desglose estimado de los 20 minutos de triaje manual (por reclamo; supuesto del equipo, no medido en una empresa):
 
 | Paso del triaje manual | Tiempo |
 |:--|--:|
@@ -61,14 +62,14 @@ Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 
 | Con LegalFactorIA | |
 |:--|--:|
-| Clasificación + urgencia + resumen + resolución de fondo (Gemini) | **3,6 s** (mediana de 2 llamadas reales a `gemini-3.5-flash-lite`: 3,4 y 3,7 s, 21-10-2026) |
-| Revisión y aprobación de la persona (1 clic) | ~30 s |
-| **Tiempo ahorrado por caso** | **≈ 19,4 min** |
+| Clasificación + urgencia + resumen + resolución de fondo (Gemini) | **~4 s** (medición interna: 3 llamadas reales a `gemini-3.5-flash-lite`, 21-10-2026, 3,4–3,7 s) |
+| Revisión y aprobación de la persona (1 clic) | ~30 s (estimado) |
+| **Ahorro por caso (hipótesis a validar en el piloto)** | **≈ 19 min (estimado)** |
 
 **Caso de negocio (banco de 30 reclamos/mes):**
 
-* **Ahorro:** 30 × 20 min = **10 horas-hombre/mes** de tiempo legal (≈ 120 h/año) redirigidas a casos de fondo.
-* **El panel lo muestra en vivo:** la tarjeta *"Impacto de negocio · Métrica Norte"* en `/admin` calcula `casos × 20 min`, las horas-hombre ahorradas y el riesgo normativo prevenido (multas de hasta 5.000, 10.000 o 20.000 UTM según la gravedad).
+* **Ahorro estimado:** 30 × 20 min = **10 horas-hombre/mes** de tiempo legal (≈ 120 h/año) redirigidas a casos de fondo. Es una hipótesis: el piloto mide el tiempo real de triaje manual y de revisión.
+* **El panel lo muestra en vivo:** la tarjeta *"Impacto de negocio · Métrica Norte"* en `/admin` calcula una estimación (`casos × 20 min`) y las horas-hombre, marcadas como estimadas, y el riesgo normativo prevenido (multas de hasta 5.000, 10.000 o 20.000 UTM según la gravedad).
 * **Protección de ingresos:** un plazo vencido no documentado escala a sanción; el triaje confiable y documentado es la mitigación.
 
 ---
@@ -116,7 +117,7 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
                                │ google-genai · salida JSON validada · espera máx. ~25 s
                                ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│  Gemini principal: gemini-3.5-flash-lite (mediana 3,6 s)             │
+│  Gemini principal: gemini-3.5-flash-lite (~4 s, medición interna)    │
 │  Respaldo ante 429 o 503: gemini-3.8-flash (razonamiento low)        │
 │  Si ambos fallan → la solicitud entra igual, con triaje manual       │
 └──────────────────────────────────────────────────────────────────────┘
