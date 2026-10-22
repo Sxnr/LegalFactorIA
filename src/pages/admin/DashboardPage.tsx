@@ -467,9 +467,10 @@ function SelloSeguridad() {
 // Métrica Norte del pitch: impacto de negocio calculado en vivo de la bandeja.
 // Triaje manual (20 min: lectura 3 + validación 5 + análisis legal 5 + redacción 7)
 // → triaje IA más la aprobación de una persona (human-in-the-loop). El tiempo de
-// IA es la mediana medida el 21-10-2026: 8 llamadas reales, rango 1,7–2,6 s.
+// IA es la mediana medida el 21-10-2026 con el borrador como resolución de fondo:
+// 2 llamadas reales, 3,4 y 3,7 s.
 const MINUTOS_MANUALES_POR_CASO = 20;
-const SEGUNDOS_IA_POR_CASO = '2,3';
+const SEGUNDOS_IA_POR_CASO = '3,6';
 
 function formatearAhorro(minutos: number): string {
   const horas = Math.floor(minutos / 60);

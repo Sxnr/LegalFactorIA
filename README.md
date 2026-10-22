@@ -61,9 +61,9 @@ Desglose exacto de los 20 minutos de triaje manual actual (por reclamo):
 
 | Con LegalFactorIA | |
 |:--|--:|
-| Clasificación + urgencia + resumen + borrador (Gemini) | **2,3 s** (mediana; rango 1,7–2,6 s; 8 llamadas reales a `gemini-3.5-flash-lite`, 21-10-2026) |
+| Clasificación + urgencia + resumen + resolución de fondo (Gemini) | **3,6 s** (mediana de 2 llamadas reales a `gemini-3.5-flash-lite`: 3,4 y 3,7 s, 21-10-2026) |
 | Revisión y aprobación de la persona (1 clic) | ~30 s |
-| **Tiempo ahorrado por caso** | **≈ 19,5 min** |
+| **Tiempo ahorrado por caso** | **≈ 19,4 min** |
 
 **Caso de negocio (banco de 30 reclamos/mes):**
 
@@ -116,7 +116,7 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
                                │ google-genai · salida JSON validada · espera máx. ~25 s
                                ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│  Gemini principal: gemini-3.5-flash-lite (mediana 2,3 s)             │
+│  Gemini principal: gemini-3.5-flash-lite (mediana 3,6 s)             │
 │  Respaldo ante 429 o 503: gemini-3.8-flash (razonamiento low)        │
 │  Si ambos fallan → la solicitud entra igual, con triaje manual       │
 └──────────────────────────────────────────────────────────────────────┘

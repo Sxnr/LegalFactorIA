@@ -28,7 +28,7 @@ import {
 import type { Solicitud, TipoDerecho } from '@/lib/types';
 
 const MINIMO_CARACTERES = 10;
-// La IA responde en ~2 s (mediana medida); pasado este umbral se avisa que la
+// La IA responde en ~4 s (mediana medida: 3,6 s); pasado este umbral se avisa que la
 // espera puede llegar a ~25 s, el máximo antes de registrar sin triaje automático.
 const AVISO_ESPERA_MS = 6000;
 
