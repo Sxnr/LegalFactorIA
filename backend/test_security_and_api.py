@@ -701,6 +701,11 @@ class TestRazonamientoConfigurable(BaseAPITest):
         self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
         return registrar[-1]["config"]
 
+    def test_tope_de_tokens_de_salida_holgado(self) -> None:
+        config = self._config_enviada()
+        self.assertEqual(config.max_output_tokens, arco_service._MAX_TOKENS_SALIDA)
+        self.assertGreaterEqual(config.max_output_tokens, 4096)  # no debe cortar el JSON
+
     def test_nivel_por_variable_de_entorno(self) -> None:
         with patch.dict(os.environ, {"GEMINI_THINKING_LEVEL": "low"}):
             config = self._config_enviada()
@@ -1083,6 +1088,12 @@ class TestContenidoLegal(TestCase):
         self.assertNotIn("NUNCA lo presentes como resolución definitiva", prompt)
         descripcion = AnalisisIA.model_fields["borrador_resolucion"].description or ""
         self.assertNotIn("No es una resolución final", descripcion)
+
+    def test_prompt_acota_el_largo_y_deja_las_multas_fuera_de_la_resolucion(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("entre 800 y 1.500 caracteres", prompt)
+        self.assertIn("no menciones infracciones ni multas", prompt)
+        self.assertIn('no escribas "Resolución de fondo"', prompt)
 
     def test_prompt_pide_resolver_todas_las_peticiones_y_marcar_datos_sensibles(self) -> None:
         prompt = arco_service.SYSTEM_PROMPT

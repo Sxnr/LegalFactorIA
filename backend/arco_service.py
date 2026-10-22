@@ -33,9 +33,9 @@ from schemas import (
 
 load_dotenv()
 
-# Principal ligero desde el 21-10-2026: en 8 llamadas reales respondió en una
-# mediana de 2,3 s (rango 1,7-2,6 s) con la clasificación y el marco legal
-# correctos; gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
+# Principal ligero desde el 21-10-2026: clasificación y marco legal correctos en
+# 8 llamadas reales; con el borrador como resolución de fondo responde en 3,4-3,7 s
+# (2 llamadas). gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
 MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.5-flash-lite")
 
 # Fallas y reintentos del LLM: solo tipo de error y código HTTP, nunca la API
@@ -115,6 +115,11 @@ adolescentes, decirlo expresamente.
    d) Fijar el plazo: 30 días corridos desde la fecha de ingreso de la solicitud (art. 11).
    e) Tono formal y cordial. No inventes qué datos concretos tiene el responsable: \
 indica lo que debe informar o hacer.
+   f) Extensión: entre 800 y 1.500 caracteres. Ve al grano: no repitas el reclamo \
+ni transcribas el marco legal.
+   g) Sin título genérico (no escribas "Resolución de fondo") y sin calificar la \
+conducta del responsable: no menciones infracciones ni multas; eso va solo en \
+justificacion_urgencia, que es de uso interno.
    Prohibido: acuses de recibo genéricos ("hemos recibido su solicitud", "será \
 analizada", "le daremos respuesta") y comentarios sobre el estado del texto \
 ("borrador", "documento de trabajo", "pendiente de revisión", "pendiente de \
@@ -284,11 +289,16 @@ def detalle_modelo(modelo: str) -> str:
 # con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
 # se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
 _PRESUPUESTO_TOTAL_S = 25.0
-# Límite por llamada. Medido: gemini-3.5-flash-lite responde en 1,7-2,6 s
-# (21-10-2026) y gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s
+# Límite por llamada. Medido: gemini-3.5-flash-lite responde en 3,4-3,7 s con
+# la resolución de fondo (21-10-2026) y gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s
 # (20-10-2026). El principal se corta a los 8 s para que, si se cuelga, el
 # respaldo aún tenga ~17 s del presupuesto; el respaldo usa el límite general.
 _TIMEOUT_PRINCIPAL_S = 8.0
+# Tope de tokens de salida: freno ante una respuesta desbocada, no control de
+# largo (eso lo hace el prompt: borrador de 800-1.500 caracteres). Una respuesta
+# normal ronda ~1.000 tokens; con un tope justo, el razonamiento interno podría
+# cortar el JSON y la solicitud caería a triaje manual.
+_MAX_TOKENS_SALIDA = 4096
 _TIMEOUT_LLAMADA_S = 20.0
 _ESPERA_REINTENTO_S = 2.0
 _MAX_INTENTOS = 2
@@ -460,6 +470,7 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
                         response_mime_type="application/json",
                         response_schema=AnalisisIA,
                         thinking_config=_config_razonamiento(modelo),
+                        max_output_tokens=_MAX_TOKENS_SALIDA,
                     ),
                 ),
                 timeout=limite,
