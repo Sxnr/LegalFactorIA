@@ -63,6 +63,8 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
   const aEnviar = manual || cambiado ? limpio : undefined;
   const largoInvalido =
     aEnviar !== undefined && (limpio.length < MINIMO_BORRADOR || limpio.length > MAXIMO_BORRADOR);
+  // El aviso en rojo espera a que haya texto: un editor vacío no es un error todavía.
+  const marcarInvalido = largoInvalido && limpio.length > 0;
   const motivoBloqueo = largoInvalido
     ? manual && limpio.length === 0
       ? 'Redacta la resolución para poder aprobar.'
@@ -215,14 +217,14 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
                       maxLength={MAXIMO_BORRADOR}
                       aria-label={`Resolución de ${solicitud.id}`}
                       aria-describedby={idAyuda}
-                      aria-invalid={largoInvalido || undefined}
+                      aria-invalid={marcarInvalido || undefined}
                       placeholder="Redacta la resolución: derecho ejercido, artículo, plazo de 30 días corridos (art. 11)…"
                       className="min-h-40 rounded-2xl border-stone-300 bg-white font-mono text-xs leading-relaxed text-stone-800 md:text-xs"
                     />
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                       <p
                         id={idAyuda}
-                        className={`font-mono text-[11px] tabular-nums ${largoInvalido ? 'text-red-800' : 'text-stone-500'}`}
+                        className={`font-mono text-[11px] tabular-nums ${marcarInvalido ? 'text-red-800' : 'text-stone-500'}`}
                       >
                         {limpio.length.toLocaleString('es-CL')} / {MAXIMO_BORRADOR.toLocaleString('es-CL')}
                         {motivoBloqueo ? ` · ${motivoBloqueo}` : ''}
