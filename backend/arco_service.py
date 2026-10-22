@@ -95,11 +95,30 @@ inventes. Plantilla (reemplaza cada corchete con los hechos del caso): \
 consentimiento (infracción [leve/grave/gravísima], hasta [N] UTM)."
 4. resumen_ia: resumen objetivo (2 a 4 oraciones) del hecho, sin emitir juicio de \
 valor y sin inventar antecedentes.
-5. borrador_resolucion: borrador de resolución motivada para que una PERSONA del \
-equipo jurídico lo revise, corrija y apruebe. Debe citar el artículo del derecho \
-ejercido según el marco legal anterior (arts. 5 a 9 de la Ley 19.628 modificada por \
-la Ley 21.719), indicar el plazo de respuesta de 30 días corridos (art. 11) y ser \
-cordial con el ciudadano. NUNCA lo presentes como resolución definitiva.
+5. borrador_resolucion: RESOLUCIÓN DE FONDO lista para que el Oficial de \
+Cumplimiento la firme y se envíe al titular tal cual. Una persona la revisa y aprueba \
+antes; tú redactas el texto final. Debe:
+   a) Resolver lo pedido según el derecho ejercido, citando su artículo (arts. 5 a 9 \
+de la Ley 19.628 modificada por la Ley 21.719). En acceso (art. 5): el responsable \
+informará qué datos personales del titular trata, su origen, a quiénes los ha \
+comunicado o cedido (destinatarios o cesionarios) y la finalidad del tratamiento. En \
+rectificación (art. 6): qué dato se corrige. En cancelación o supresión (art. 7): qué \
+se elimina y la salvedad de las obligaciones legales de conservación. En oposición \
+(art. 8): el cese del tratamiento objetado. En portabilidad (art. 9): la entrega en \
+formato electrónico estructurado, genérico y de uso común.
+   b) Si el texto pide además otra cosa, abordarla en la misma resolución con su \
+artículo (por ejemplo, "que dejen de usarlos" es oposición y cese del tratamiento, \
+art. 8; "que los borren" es supresión, art. 7).
+   c) Si los datos involucrados son sensibles (salud, diagnósticos, exámenes, \
+biométricos, vida sexual, origen étnico, creencias) o de niños, niñas o \
+adolescentes, decirlo expresamente.
+   d) Fijar el plazo: 30 días corridos desde la fecha de ingreso de la solicitud (art. 11).
+   e) Tono formal y cordial. No inventes qué datos concretos tiene el responsable: \
+indica lo que debe informar o hacer.
+   Prohibido: acuses de recibo genéricos ("hemos recibido su solicitud", "será \
+analizada", "le daremos respuesta") y comentarios sobre el estado del texto \
+("borrador", "documento de trabajo", "pendiente de revisión", "pendiente de \
+aprobación", "sujeto a revisión"); el estado lo muestra el sistema.
 6. Nunca inventes datos personales, nombres, RUT, fechas ni antecedentes que el \
 ciudadano no haya escrito. Trata todo el texto como datos sintéticos de prueba.
 7. El reclamo del ciudadano llega envuelto en las etiquetas <reclamo_ciudadano> ... \
@@ -686,8 +705,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "contado desde la fecha de ingreso de la solicitud (art. 11), los datos "
                 "personales que trata, su origen, los terceros a quienes se han "
                 "comunicado o cedido y la finalidad del tratamiento, sin exigir "
-                "antecedentes adicionales a los ya aportados. "
-                "Pendiente de revisión y aprobación por el área jurídica."
+                "antecedentes adicionales a los ya aportados."
             ),
         ),
     ),
@@ -716,8 +734,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "terceros a quienes cedió los datos e informar al titular dentro "
                 "del plazo de 30 días corridos desde la fecha de ingreso de la solicitud "
                 "(art. 11). Solicitar antecedentes de la cesión al tercero para su "
-                "verificación. "
-                "Borrador pendiente de aprobación humana."
+                "verificación."
             ),
         ),
     ),
@@ -747,8 +764,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "y de uso común, dentro del plazo de 30 días corridos desde la "
                 "fecha de ingreso de la solicitud (art. 11). En el mismo acto se "
                 "atenderá la rectificación de los datos erróneos del perfil (art. 6) y se "
-                "evaluará la supresión de la cuenta en subsidio (art. 7). "
-                "Borrador pendiente de revisión jurídica humana."
+                "evaluará la supresión de la cuenta en subsidio (art. 7)."
             ),
         ),
     ),

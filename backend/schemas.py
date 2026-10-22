@@ -81,8 +81,11 @@ class AnalisisIA(BaseModel):
         min_length=50,
         max_length=4000,
         description=(
-            "Borrador de resolución motivada para revisión y aprobación "
-            "por una persona (human-in-the-loop). No es una resolución final."
+            "Resolución de fondo lista para la firma del Oficial de Cumplimiento: "
+            "resuelve lo pedido según el derecho (con su artículo, arts. 5 a 9) y "
+            "aborda cualquier otra petición del texto; plazo de 30 días corridos "
+            "(art. 11). Sin acuses de recibo genéricos ni comentarios sobre su "
+            "estado: una persona la revisa y aprueba antes de enviarla."
         ),
     )
 

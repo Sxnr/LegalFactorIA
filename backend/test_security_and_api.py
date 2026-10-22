@@ -1063,6 +1063,33 @@ class TestContenidoLegal(TestCase):
         self.assertIn("UTM", descripcion)
         self._sin_marco_anterior(descripcion)
 
+    # Frases sobre el estado del borrador: si quedan en el texto, terminan dentro
+    # del acta aprobada que recibe el titular. El estado lo muestra la UI.
+    _META_ESTADO = re.compile(
+        r"pendiente de (?:revisi|aprobaci)|\bborrador\b|revisi[oó]n jur[ií]dica|sujeto a revisi",
+        re.IGNORECASE,
+    )
+
+    def test_borradores_semilla_sin_comentarios_sobre_su_estado(self) -> None:
+        for _texto, analisis in arco_service.SEMILLA_DEMO:
+            with self.subTest(derecho=analisis.tipo_derecho.value):
+                self.assertNotRegex(analisis.borrador_resolucion, self._META_ESTADO)
+
+    def test_prompt_prohibe_comentarios_sobre_el_estado_del_borrador(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("RESOLUCIÓN DE FONDO", prompt)
+        self.assertIn("Prohibido: acuses de recibo genéricos", prompt)
+        self.assertIn("comentarios sobre el estado del texto", prompt)
+        self.assertNotIn("NUNCA lo presentes como resolución definitiva", prompt)
+        descripcion = AnalisisIA.model_fields["borrador_resolucion"].description or ""
+        self.assertNotIn("No es una resolución final", descripcion)
+
+    def test_prompt_pide_resolver_todas_las_peticiones_y_marcar_datos_sensibles(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        for fragmento in ("destinatarios o cesionarios", "finalidad del tratamiento",
+                          "abordarla en la misma resolución", "decirlo expresamente"):
+            self.assertIn(fragmento, prompt)
+
     def test_semillas_citan_plazo_corrido_y_multas_en_utm(self) -> None:
         for _texto, analisis in arco_service.SEMILLA_DEMO:
             with self.subTest(derecho=analisis.tipo_derecho.value):
