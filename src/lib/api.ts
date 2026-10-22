@@ -36,11 +36,27 @@ export class ErrorConexion extends Error {
   }
 }
 
-// 502/504 los devuelve el proxy del hosting mientras el servicio arranca. El 503
-// propio del backend (sin ADMIN_TOKEN) se trata aparte, según el contrato §3.
+// 502/504 los devuelve el proxy del hosting mientras el servicio arranca.
 const ESTADOS_DE_ARRANQUE = [502, 504];
+const TIMEOUT_OFICIAL_MS = 15_000; // PATCH y reset
 
-/** fetch con tiempo límite: una petición colgada cuenta como falla de conexión. */
+/**
+ * ¿Es el 503 de NUESTRO backend? Siempre trae JSON con `detail` (contrato §3:
+ * falta ADMIN_TOKEN). El proxy de Render responde 503 sin ese JSON al despertar.
+ */
+async function es503DelBackend(respuesta: Response): Promise<boolean> {
+  try {
+    const cuerpo = (await respuesta.clone().json()) as { detail?: unknown };
+    return typeof cuerpo.detail === 'string';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * fetch con tiempo límite. Cuentan como falla de conexión (el servidor no está
+ * listo): sin respuesta, 502/504 y un 503 que no viene de nuestro backend.
+ */
 async function pedir(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   let respuesta: Response;
   try {
@@ -49,6 +65,9 @@ async function pedir(url: string, init: RequestInit, timeoutMs: number): Promise
     throw new ErrorConexion();
   }
   if (ESTADOS_DE_ARRANQUE.includes(respuesta.status)) throw new ErrorConexion();
+  if (respuesta.status === 503 && !(await es503DelBackend(respuesta))) {
+    throw new ErrorConexion();
+  }
   return respuesta;
 }
 
@@ -297,15 +316,19 @@ export async function cambiarEstado(
     borrarTokenAdmin();
     throw new Error('Acceso denegado: falta el token del oficial en esta pestaña.');
   }
-  const respuesta = await fetch(`${API_BASE}/api/solicitudes/${id}/estado`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...cabeceras },
-    body: JSON.stringify(
-      estado === 'aprobada' && borrador !== undefined
-        ? { estado, borrador_resolucion: borrador }
-        : { estado },
-    ),
-  });
+  const respuesta = await pedir(
+    `${API_BASE}/api/solicitudes/${id}/estado`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...cabeceras },
+      body: JSON.stringify(
+        estado === 'aprobada' && borrador !== undefined
+          ? { estado, borrador_resolucion: borrador }
+          : { estado },
+      ),
+    },
+    TIMEOUT_OFICIAL_MS,
+  );
   if (respuesta.status === 401) {
     borrarTokenAdmin();
     throw new Error(
@@ -334,10 +357,11 @@ export async function reiniciarDemo(): Promise<ResultadoReinicio> {
   if (!cabeceras) {
     throw new Error('Acceso denegado: falta el token del oficial en esta pestaña.');
   }
-  const respuesta = await fetch(`${API_BASE}/api/demo/reset`, {
-    method: 'POST',
-    headers: cabeceras,
-  });
+  const respuesta = await pedir(
+    `${API_BASE}/api/demo/reset`,
+    { method: 'POST', headers: cabeceras },
+    TIMEOUT_OFICIAL_MS,
+  );
   if (respuesta.status === 404) return 'no-disponible';
   if (respuesta.status === 401) {
     borrarTokenAdmin();

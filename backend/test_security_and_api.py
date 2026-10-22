@@ -701,6 +701,11 @@ class TestRazonamientoConfigurable(BaseAPITest):
         self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
         return registrar[-1]["config"]
 
+    def test_tope_de_tokens_de_salida_holgado(self) -> None:
+        config = self._config_enviada()
+        self.assertEqual(config.max_output_tokens, arco_service._MAX_TOKENS_SALIDA)
+        self.assertGreaterEqual(config.max_output_tokens, 4096)  # no debe cortar el JSON
+
     def test_nivel_por_variable_de_entorno(self) -> None:
         with patch.dict(os.environ, {"GEMINI_THINKING_LEVEL": "low"}):
             config = self._config_enviada()
@@ -1062,6 +1067,39 @@ class TestContenidoLegal(TestCase):
         self.assertIn("30 días corridos", descripcion)
         self.assertIn("UTM", descripcion)
         self._sin_marco_anterior(descripcion)
+
+    # Frases sobre el estado del borrador: si quedan en el texto, terminan dentro
+    # del acta aprobada que recibe el titular. El estado lo muestra la UI.
+    _META_ESTADO = re.compile(
+        r"pendiente de (?:revisi|aprobaci)|\bborrador\b|revisi[oó]n jur[ií]dica|sujeto a revisi",
+        re.IGNORECASE,
+    )
+
+    def test_borradores_semilla_sin_comentarios_sobre_su_estado(self) -> None:
+        for _texto, analisis in arco_service.SEMILLA_DEMO:
+            with self.subTest(derecho=analisis.tipo_derecho.value):
+                self.assertNotRegex(analisis.borrador_resolucion, self._META_ESTADO)
+
+    def test_prompt_prohibe_comentarios_sobre_el_estado_del_borrador(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("RESOLUCIÓN DE FONDO", prompt)
+        self.assertIn("Prohibido: acuses de recibo genéricos", prompt)
+        self.assertIn("comentarios sobre el estado del texto", prompt)
+        self.assertNotIn("NUNCA lo presentes como resolución definitiva", prompt)
+        descripcion = AnalisisIA.model_fields["borrador_resolucion"].description or ""
+        self.assertNotIn("No es una resolución final", descripcion)
+
+    def test_prompt_acota_el_largo_y_deja_las_multas_fuera_de_la_resolucion(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        self.assertIn("entre 800 y 1.500 caracteres", prompt)
+        self.assertIn("no menciones infracciones ni multas", prompt)
+        self.assertIn('no escribas "Resolución de fondo"', prompt)
+
+    def test_prompt_pide_resolver_todas_las_peticiones_y_marcar_datos_sensibles(self) -> None:
+        prompt = arco_service.SYSTEM_PROMPT
+        for fragmento in ("destinatarios o cesionarios", "finalidad del tratamiento",
+                          "abordarla en la misma resolución", "decirlo expresamente"):
+            self.assertIn(fragmento, prompt)
 
     def test_semillas_citan_plazo_corrido_y_multas_en_utm(self) -> None:
         for _texto, analisis in arco_service.SEMILLA_DEMO:

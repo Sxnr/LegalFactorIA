@@ -18,10 +18,10 @@ function plazoMock(articulo: string, venceEl: string, diasRestantes: number): Pl
 // Cumplen el MISMO contrato que luego cumplirá la respuesta real de la API,
 // así cuando cambies a datos reales, la UI no se entera.
 const BORRADOR_ACCESO =
-  'Se acoge el derecho de acceso del titular (art. 5 de la Ley 19.628, modificada por la Ley 21.719). El responsable deberá informar, dentro del plazo de 30 días corridos desde el ingreso de la solicitud (art. 11), los datos personales que trata, su origen y los terceros a quienes los ha comunicado. Pendiente de revisión y aprobación por el área jurídica.';
+  'Se acoge el derecho de acceso del titular (art. 5 de la Ley 19.628, modificada por la Ley 21.719). El responsable deberá informar, dentro del plazo de 30 días corridos desde el ingreso de la solicitud (art. 11), los datos personales que trata, su origen y los terceros a quienes los ha comunicado.';
 
 const BORRADOR_CANCELACION =
-  'Se acoge la solicitud de cancelación o supresión (art. 7 de la Ley 19.628, modificada por la Ley 21.719). El responsable eliminará la cuenta y los datos asociados dentro del plazo de 30 días corridos desde el ingreso de la solicitud (art. 11), salvo las obligaciones legales de conservación aplicables. Pendiente de revisión y aprobación por el área jurídica.';
+  'Se acoge la solicitud de cancelación o supresión (art. 7 de la Ley 19.628, modificada por la Ley 21.719). El responsable eliminará la cuenta y los datos asociados dentro del plazo de 30 días corridos desde el ingreso de la solicitud (art. 11), salvo las obligaciones legales de conservación aplicables.';
 
 export const solicitudesMock: Solicitud[] = [
   {

@@ -78,6 +78,9 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 - `ADMIN_TOKEN` es un secreto del backend: no existe una variable `VITE_*` con su valor (todo `VITE_*` queda
   visible en el bundle público).
 - `401`/`503` significan falta de autorización o de configuración del backend, no que el backend esté caído.
+- El `503` del backend siempre trae JSON con `detail`. Un `503` sin ese JSON (p. ej. el proxy de Render mientras
+  el servicio despierta), igual que `502`/`504` o la falta de respuesta, significa "servidor no listo": el frontend
+  reintenta y no lo muestra como falta de `ADMIN_TOKEN`.
 - Frontend: el token lo ingresa el Oficial en la pantalla de acceso de `/admin` y vive solo en `sessionStorage`
   (clave `admin_token`, pestaña actual); viaja exclusivamente en el header `X-Admin-Token`. Un `401` limpia el
   `sessionStorage` y vuelve a mostrar la pantalla de acceso; `401` y `503` bloquean por completo el fallback a

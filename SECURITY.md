@@ -107,7 +107,8 @@ El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en un
    (`gemini-3.8-flash`, razonamiento `low`), que tiene cuota propia. La bitácora registra qué modelo hizo el triaje.
    Medición del 21-10-2026 del principal: 8 de 8 llamadas correctas (clasificación, "30 días corridos", multas en
    UTM y, en el caso de datos de salud cedidos sin consentimiento, prioridad Alta e infracción gravísima por el
-   art. 34 quáter), mediana 2,3 s.
+   art. 34 quáter), mediana 2,3 s con borradores breves; con el borrador como resolución de fondo, 3,4–3,7 s
+   (medición interna, 3 llamadas).
 2. **Triaje manual garantizado.** Si ambos modelos fallan o se agota el presupuesto de ~25 s, la solicitud entra
    igual: `pendiente`, marcada `triajeManual`, para que el Oficial la clasifique y redacte la resolución. Ninguna
    solicitud se pierde y el ciudadano nunca recibe un 5xx.

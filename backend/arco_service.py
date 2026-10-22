@@ -33,9 +33,9 @@ from schemas import (
 
 load_dotenv()
 
-# Principal ligero desde el 21-10-2026: en 8 llamadas reales respondió en una
-# mediana de 2,3 s (rango 1,7-2,6 s) con la clasificación y el marco legal
-# correctos; gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
+# Principal ligero desde el 21-10-2026: clasificación y marco legal correctos en
+# 8 llamadas reales; con el borrador como resolución de fondo responde en 3,4-3,7 s
+# (3 llamadas). gemini-3.8-flash (mediana 17,1 s) quedó como respaldo.
 MODELO = os.getenv("GOOGLE_GENAI_MODEL", "gemini-3.5-flash-lite")
 
 # Fallas y reintentos del LLM: solo tipo de error y código HTTP, nunca la API
@@ -95,11 +95,35 @@ inventes. Plantilla (reemplaza cada corchete con los hechos del caso): \
 consentimiento (infracción [leve/grave/gravísima], hasta [N] UTM)."
 4. resumen_ia: resumen objetivo (2 a 4 oraciones) del hecho, sin emitir juicio de \
 valor y sin inventar antecedentes.
-5. borrador_resolucion: borrador de resolución motivada para que una PERSONA del \
-equipo jurídico lo revise, corrija y apruebe. Debe citar el artículo del derecho \
-ejercido según el marco legal anterior (arts. 5 a 9 de la Ley 19.628 modificada por \
-la Ley 21.719), indicar el plazo de respuesta de 30 días corridos (art. 11) y ser \
-cordial con el ciudadano. NUNCA lo presentes como resolución definitiva.
+5. borrador_resolucion: RESOLUCIÓN DE FONDO lista para que el Oficial de \
+Cumplimiento la firme y se envíe al titular tal cual. Una persona la revisa y aprueba \
+antes; tú redactas el texto final. Debe:
+   a) Resolver lo pedido según el derecho ejercido, citando su artículo (arts. 5 a 9 \
+de la Ley 19.628 modificada por la Ley 21.719). En acceso (art. 5): el responsable \
+informará qué datos personales del titular trata, su origen, a quiénes los ha \
+comunicado o cedido (destinatarios o cesionarios) y la finalidad del tratamiento. En \
+rectificación (art. 6): qué dato se corrige. En cancelación o supresión (art. 7): qué \
+se elimina y la salvedad de las obligaciones legales de conservación. En oposición \
+(art. 8): el cese del tratamiento objetado. En portabilidad (art. 9): la entrega en \
+formato electrónico estructurado, genérico y de uso común.
+   b) Si el texto pide además otra cosa, abordarla en la misma resolución con su \
+artículo (por ejemplo, "que dejen de usarlos" es oposición y cese del tratamiento, \
+art. 8; "que los borren" es supresión, art. 7).
+   c) Si los datos involucrados son sensibles (salud, diagnósticos, exámenes, \
+biométricos, vida sexual, origen étnico, creencias) o de niños, niñas o \
+adolescentes, decirlo expresamente.
+   d) Fijar el plazo: 30 días corridos desde la fecha de ingreso de la solicitud (art. 11).
+   e) Tono formal y cordial. No inventes qué datos concretos tiene el responsable: \
+indica lo que debe informar o hacer.
+   f) Extensión: entre 800 y 1.500 caracteres. Ve al grano: no repitas el reclamo \
+ni transcribas el marco legal.
+   g) Sin título genérico (no escribas "Resolución de fondo") y sin calificar la \
+conducta del responsable: no menciones infracciones ni multas; eso va solo en \
+justificacion_urgencia, que es de uso interno.
+   Prohibido: acuses de recibo genéricos ("hemos recibido su solicitud", "será \
+analizada", "le daremos respuesta") y comentarios sobre el estado del texto \
+("borrador", "documento de trabajo", "pendiente de revisión", "pendiente de \
+aprobación", "sujeto a revisión"); el estado lo muestra el sistema.
 6. Nunca inventes datos personales, nombres, RUT, fechas ni antecedentes que el \
 ciudadano no haya escrito. Trata todo el texto como datos sintéticos de prueba.
 7. El reclamo del ciudadano llega envuelto en las etiquetas <reclamo_ciudadano> ... \
@@ -265,11 +289,16 @@ def detalle_modelo(modelo: str) -> str:
 # con tiempo límite; si no alcanza, la solicitud entra con triaje manual (nunca
 # se pierde). Un 429 con "retryDelay" de ~44 s no cabe: va directo a triaje manual.
 _PRESUPUESTO_TOTAL_S = 25.0
-# Límite por llamada. Medido: gemini-3.5-flash-lite responde en 1,7-2,6 s
-# (21-10-2026) y gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s
+# Límite por llamada. Medido: gemini-3.5-flash-lite responde en 3,4-3,7 s con
+# la resolución de fondo (21-10-2026) y gemini-3.8-flash con razonamiento "low" en 6,4-43,5 s
 # (20-10-2026). El principal se corta a los 8 s para que, si se cuelga, el
 # respaldo aún tenga ~17 s del presupuesto; el respaldo usa el límite general.
 _TIMEOUT_PRINCIPAL_S = 8.0
+# Tope de tokens de salida: freno ante una respuesta desbocada, no control de
+# largo (eso lo hace el prompt: borrador de 800-1.500 caracteres). Una respuesta
+# normal ronda ~1.000 tokens; con un tope justo, el razonamiento interno podría
+# cortar el JSON y la solicitud caería a triaje manual.
+_MAX_TOKENS_SALIDA = 4096
 _TIMEOUT_LLAMADA_S = 20.0
 _ESPERA_REINTENTO_S = 2.0
 _MAX_INTENTOS = 2
@@ -441,6 +470,7 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
                         response_mime_type="application/json",
                         response_schema=AnalisisIA,
                         thinking_config=_config_razonamiento(modelo),
+                        max_output_tokens=_MAX_TOKENS_SALIDA,
                     ),
                 ),
                 timeout=limite,
@@ -686,8 +716,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "contado desde la fecha de ingreso de la solicitud (art. 11), los datos "
                 "personales que trata, su origen, los terceros a quienes se han "
                 "comunicado o cedido y la finalidad del tratamiento, sin exigir "
-                "antecedentes adicionales a los ya aportados. "
-                "Pendiente de revisión y aprobación por el área jurídica."
+                "antecedentes adicionales a los ya aportados."
             ),
         ),
     ),
@@ -716,8 +745,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "terceros a quienes cedió los datos e informar al titular dentro "
                 "del plazo de 30 días corridos desde la fecha de ingreso de la solicitud "
                 "(art. 11). Solicitar antecedentes de la cesión al tercero para su "
-                "verificación. "
-                "Borrador pendiente de aprobación humana."
+                "verificación."
             ),
         ),
     ),
@@ -747,8 +775,7 @@ SEMILLA_DEMO: list[tuple[str, AnalisisIA]] = [
                 "y de uso común, dentro del plazo de 30 días corridos desde la "
                 "fecha de ingreso de la solicitud (art. 11). En el mismo acto se "
                 "atenderá la rectificación de los datos erróneos del perfil (art. 6) y se "
-                "evaluará la supresión de la cuenta en subsidio (art. 7). "
-                "Borrador pendiente de revisión jurídica humana."
+                "evaluará la supresión de la cuenta en subsidio (art. 7)."
             ),
         ),
     ),

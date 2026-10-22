@@ -2,6 +2,7 @@
 // enviarle al titular por el canal registrado. Solo existe tras la firma humana.
 
 import { formatearFecha, formatearHora } from './formato';
+import { evaluarRespuesta } from './plazo';
 import type { Solicitud, TipoDerecho } from './types';
 
 const DERECHOS: Record<TipoDerecho, string> = {
@@ -26,8 +27,12 @@ export function construirActa(solicitud: Solicitud): string {
   const derecho = solicitud.tipoDerecho
     ? `${DERECHOS[solicitud.tipoDerecho]} · ${solicitud.plazo?.articulo ?? 'Ley 19.628 (mod. Ley 21.719)'}`
     : 'Clasificado por el Oficial de Cumplimiento (sin triaje IA)';
+  const respuesta = solicitud.plazo ? evaluarRespuesta(solicitud.plazo, solicitud.resueltoEn) : null;
+  const cumplimiento = respuesta
+    ? ` · respondida el ${formatearFecha(respuesta.respondidaEl)}, ${respuesta.dentroDePlazo ? 'dentro de plazo' : 'fuera de plazo'}`
+    : '';
   const plazo = solicitud.plazo
-    ? `${solicitud.plazo.diasCorridos} días corridos (${solicitud.plazo.articuloPlazo}); vencía el ${formatearFecha(solicitud.plazo.venceEl)}`
+    ? `${solicitud.plazo.diasCorridos} días corridos (${solicitud.plazo.articuloPlazo}); vencía el ${formatearFecha(solicitud.plazo.venceEl)}${cumplimiento}`
     : '30 días corridos desde el ingreso (art. 11)';
   const modalidad =
     solicitud.editadoPorOficial === true
