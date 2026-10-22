@@ -9,7 +9,7 @@ Todos opcionales para retrocompatibilidad. `createdAt` (existente) es la fecha d
 ```ts
 export interface PlazoLegal {
   diasCorridos: number;      // 30
-  articulo: string;          // "Art. 7 Ley 19.628 (mod. Ley 21.719)" según tipoDerecho
+  articulo: string;          // "Art. 7 Ley 19.628 (mod. Ley 21.719)" según tipoDerecho; en triaje manual, el del plazo (Art. 11)
   articuloPlazo: string;     // "Art. 11 Ley 19.628 (mod. Ley 21.719)"
   venceEl: string;           // 23:59:59 del día 30 con offset de Chile, ej. "2026-10-23T23:59:59-03:00"
   diasRestantes: number;     // último día − hoy, ambos en America/Santiago; recalculado en cada GET; negativo si venció
@@ -22,7 +22,7 @@ export type EventoBitacoraTipo =
 export interface EventoBitacora {
   evento: EventoBitacoraTipo;
   en: string;                // ISO UTC
-  detalle?: string;          // p. ej. "RUT · EMAIL", "gemini-3.5-flash-lite", "Editada por Oficial"
+  detalle?: string | null;   // p. ej. "RUT · EMAIL", "gemini-3.5-flash-lite", "Editada por Oficial"; null si no aplica (p. ej. "recibida")
                              // triaje_ia con respaldo: "gemini-3.8-flash (respaldo: gemini-3.5-flash-lite no disponible)"
 }
 
@@ -36,7 +36,8 @@ triajeManual?: boolean;              // true si el LLM no respondió: la solicit
 motivoTriajeManual?: string | null;  // tipo de error y código HTTP, ej. "ServerError HTTP 503 UNAVAILABLE"
 ```
 
-- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`.
+- `tipoDerecho` (y `tipo_derecho` en la raíz) es `null` **solo** cuando `triajeManual` es `true`. En ese caso
+  `plazo.articulo` repite el artículo del plazo (Art. 11), porque aún no hay derecho clasificado.
 
 - `borradorResolucion` (existente) = borrador **vigente/final**. El campo raíz `borrador_resolucion` se mantiene sincronizado.
 - Mapeo de artículos (`tipoDerecho` → `plazo.articulo`): acceso → Art. 5 · rectificacion → Art. 6 ·
@@ -77,6 +78,10 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 - `ADMIN_TOKEN` es un secreto del backend: no existe una variable `VITE_*` con su valor (todo `VITE_*` queda
   visible en el bundle público).
 - `401`/`503` significan falta de autorización o de configuración del backend, no que el backend esté caído.
+- Frontend: el token lo ingresa el Oficial en la pantalla de acceso de `/admin` y vive solo en `sessionStorage`
+  (clave `admin_token`, pestaña actual); viaja exclusivamente en el header `X-Admin-Token`. Un `401` limpia el
+  `sessionStorage` y vuelve a mostrar la pantalla de acceso; `401` y `503` bloquean por completo el fallback a
+  mocks (la bandeja queda vacía con un mensaje claro, nunca datos de demostración).
 
 ## 4. `POST /api/demo/reset`
 - Vacía el almacén, reinicia el contador y re-siembra SOL-001..003 `pendiente` → `{ "ok": true, "solicitudes": 3 }`.

@@ -3,7 +3,7 @@
 // feedback final. El borrador de la IA NO se muestra: la IA nunca le responde
 // al ciudadano (human-in-the-loop, README §1).
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircle, Lock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +23,9 @@ import { analizarSolicitud } from '@/lib/api';
 import type { Solicitud, TipoDerecho } from '@/lib/types';
 
 const MINIMO_CARACTERES = 10;
+// La IA responde en ~2 s (mediana medida); pasado este umbral se avisa que la
+// espera puede llegar a ~25 s, el máximo antes de registrar sin triaje automático.
+const AVISO_ESPERA_MS = 6000;
 
 const DERECHOS: TipoDerecho[] = [
   'acceso',
@@ -37,6 +40,16 @@ export default function SolicitudPage() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Solicitud | null>(null);
+  const [demorado, setDemorado] = useState(false);
+
+  useEffect(() => {
+    if (!cargando) return;
+    const temporizador = window.setTimeout(() => setDemorado(true), AVISO_ESPERA_MS);
+    return () => {
+      window.clearTimeout(temporizador);
+      setDemorado(false);
+    };
+  }, [cargando]);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -73,8 +86,10 @@ export default function SolicitudPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-stone-600">
           Ejerce tus derechos de Acceso, Rectificación, Cancelación, Oposición o
-          Portabilidad bajo la Ley 21.719. Describe tu caso con tus palabras: el
-          equipo jurídico revisa cada solicitud de forma personalizada.
+          Portabilidad (arts. 5 a 9 de la Ley 19.628, modificada por la Ley 21.719,
+          vigente desde el 1 de diciembre de 2026). Describe tu caso con tus
+          palabras: el equipo jurídico revisa cada solicitud y responde dentro de
+          30 días corridos desde su ingreso (art. 11).
         </p>
       </header>
 
@@ -108,8 +123,7 @@ export default function SolicitudPage() {
               Describa su solicitud
             </CardTitle>
             <CardDescription className="text-stone-500">
-              Un solo campo, sin formularios extensos. Todo lo demás lo resuelve
-              el equipo jurídico.
+              Rellene a continuación su solicitud e inquietudes.<br />Todo lo demás lo resuelve el equipo jurídico.
             </CardDescription>
             <CardAction>
               <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
@@ -158,7 +172,7 @@ export default function SolicitudPage() {
                     className="font-mono text-[11px] text-stone-500"
                   >
                     {faltantes > 0
-                      ? `+${faltantes} para el mínimo`
+                      ? `+${faltantes} caracteres para el mínimo`
                       : `${texto.trim().length} caracteres`}
                   </p>
                 </div>
@@ -204,7 +218,9 @@ export default function SolicitudPage() {
             aria-hidden="true"
             className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
           />
-          Clasificando tu solicitud bajo la Ley 21.719…
+          {demorado
+            ? 'Está tardando más de lo habitual. Puede demorar hasta 25 segundos; tu solicitud no se pierde, no cierres esta página.'
+            : 'Registrando y clasificando tu solicitud…'}
         </p>
       )}
 
