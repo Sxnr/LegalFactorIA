@@ -1,6 +1,7 @@
 // Fila de expediente: jerarquía de lectura de un vistazo (README §4).
-// Protagonistas: folio con su plazo, solicitante, clasificación, urgencia y
-// resumen IA. El reclamo original, el borrador editable y la bitácora viven
+// Protagonistas: folio con su plazo, clasificación, urgencia y resumen IA. La
+// identidad del titular no ocupa columna: la PII viaja enmascarada a la IA y en
+// la bandeja solo se indica qué tipos se protegieron. El reclamo original, el borrador editable y la bitácora viven
 // colapsados en el detalle, en segundo plano.
 
 import { useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { TableCell, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { DerechoBadge } from '@/components/shared/DerechoBadge';
 import { UrgencyBadge } from '@/components/shared/UrgencyBadge';
+import { ActaAcciones } from './ActaAcciones';
 import { Bitacora } from './Bitacora';
 import { PlazoBadge } from './PlazoBadge';
 import { SolicitudActions } from './SolicitudActions';
@@ -76,9 +78,9 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
     <>
       <TableRow
         data-estado={solicitud.estado}
-        className="border-stone-200 transition-colors hover:bg-stone-100/60 data-[estado=aprobada]:bg-stone-50/80 data-[estado=rechazada]:bg-stone-50/40 data-[estado=rechazada]:opacity-80"
+        className="border-stone-200 transition-colors max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-2 max-md:px-3 max-md:py-3 hover:bg-stone-100/60 data-[estado=aprobada]:bg-stone-50/80 data-[estado=rechazada]:bg-stone-50/40 data-[estado=rechazada]:opacity-80"
       >
-        <TableCell className="align-top whitespace-nowrap font-mono">
+        <TableCell className="align-top whitespace-nowrap font-mono max-md:block max-md:whitespace-normal max-md:px-1">
           <span className="block text-xs font-bold text-stone-900">{solicitud.id}</span>
           <span className="block text-[11px] font-normal text-stone-500">
             {formatearFecha(solicitud.createdAt)} · {formatearHora(solicitud.createdAt)}
@@ -86,34 +88,11 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
           {solicitud.plazo && <PlazoBadge plazo={solicitud.plazo} estado={solicitud.estado} />}
         </TableCell>
 
-        <TableCell className="hidden align-top lg:table-cell">
-          {solicitud.solicitante ? (
-            <>
-              <span className="block text-sm font-medium text-stone-900">
-                {solicitud.solicitante.nombre}
-              </span>
-              <span className="block font-mono text-[11px] font-normal text-stone-500">
-                {solicitud.solicitante.rut}
-              </span>
-            </>
-          ) : (
-            <span className="text-xs text-stone-400">Sin identificar</span>
-          )}
-          {solicitud.piiProtegida && solicitud.piiProtegida.length > 0 && (
-            <span
-              title="Tipos de PII enmascarados antes de enviar el texto al LLM (minimización, Ley 21.719)"
-              className="mt-1 block font-mono text-[10px] uppercase tracking-wide text-stone-400"
-            >
-              PII protegida: {solicitud.piiProtegida.join(' · ')}
-            </span>
-          )}
-        </TableCell>
-
-        <TableCell className="align-top">
+        <TableCell className="align-top max-md:block max-md:justify-self-end max-md:px-1">
           <DerechoBadge tipo={solicitud.tipoDerecho} />
         </TableCell>
 
-        <TableCell className="align-top">
+        <TableCell className="align-top max-md:block max-md:whitespace-normal max-md:px-1 max-md:col-span-2">
           <UrgencyBadge urgencia={solicitud.urgencia} />
           {manual && (
             <span
@@ -124,16 +103,24 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
             </span>
           )}
           {solicitud.justificacionUrgencia && (
-            <p className="mt-1.5 max-w-[210px] whitespace-normal break-words text-[11px] leading-snug text-stone-500">
+            <p className="mt-1.5 max-w-[230px] whitespace-normal break-words text-[11px] leading-snug text-stone-500 max-md:max-w-none">
               {solicitud.justificacionUrgencia}
             </p>
           )}
         </TableCell>
 
-        <TableCell className="max-w-[340px] align-top whitespace-normal">
+        <TableCell className="max-w-[340px] align-top whitespace-normal max-md:block max-md:whitespace-normal max-md:px-1 max-md:col-span-2 max-md:max-w-none">
           <p className="line-clamp-2 text-sm font-medium text-stone-800">
             {solicitud.resumen}
           </p>
+          {solicitud.piiProtegida && solicitud.piiProtegida.length > 0 && (
+            <span
+              title="Tipos de dato personal enmascarados antes de enviar el texto a la IA (minimización, Ley 21.719)"
+              className="mt-1 block font-mono text-[10px] uppercase tracking-wide text-stone-500"
+            >
+              PII enmascarada: {solicitud.piiProtegida.join(' · ')}
+            </span>
+          )}
           <button
             type="button"
             aria-expanded={abierto}
@@ -149,7 +136,7 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
           </button>
         </TableCell>
 
-        <TableCell className="align-top">
+        <TableCell className="align-top max-md:block max-md:whitespace-normal max-md:px-1 max-md:col-span-2">
           <SolicitudActions
             solicitud={solicitud}
             enCurso={enCurso}
@@ -166,11 +153,16 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
       {abierto && (
         <TableRow
           id={idDetalle}
-          className="border-stone-200 bg-stone-50/60 hover:bg-stone-50/60"
+          className="border-stone-200 bg-stone-50/60 hover:bg-stone-50/60 max-md:block"
         >
-          <TableCell colSpan={6} className="whitespace-normal p-0">
+          <TableCell colSpan={5} className="whitespace-normal p-0 max-md:block">
             <div className="grid gap-6 border-l-4 border-stone-900 px-4 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="space-y-5">
+                {solicitud.solicitante && (
+                  <p className="font-mono text-[11px] text-stone-500">
+                    Titular: {solicitud.solicitante.nombre} · {solicitud.solicitante.rut}
+                  </p>
+                )}
                 <section aria-label="Reclamo original del ciudadano">
                   <h4 className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
                     Reclamo original
@@ -250,9 +242,12 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
                     </div>
                   </>
                 ) : solicitud.borradorResolucion ? (
-                  <p className="rounded-2xl border border-stone-200 bg-white p-3 font-mono text-xs leading-relaxed text-stone-700">
-                    {solicitud.borradorResolucion}
-                  </p>
+                  <>
+                    <p className="rounded-2xl border border-stone-200 bg-white p-3 font-mono text-xs leading-relaxed text-stone-700">
+                      {solicitud.borradorResolucion}
+                    </p>
+                    {solicitud.estado === 'aprobada' && <ActaAcciones solicitud={solicitud} />}
+                  </>
                 ) : (
                   <p className="text-sm text-stone-500">Sin texto de resolución.</p>
                 )}

@@ -142,10 +142,8 @@ export async function listarSolicitudes(): Promise<{
     return {
       solicitudes: [],
       fuente: null,
-      error: {
-        codigo: 401,
-        mensaje: 'Ingresa el token del oficial para acceder a la bandeja.',
-      },
+      // Sin mensaje: aún no hubo rechazo; la pantalla de acceso ya explica qué pedir.
+      error: { codigo: 401, mensaje: '' },
     };
   }
 

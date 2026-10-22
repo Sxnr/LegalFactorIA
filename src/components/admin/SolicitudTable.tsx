@@ -23,12 +23,20 @@ interface Props {
   solicitudes: Solicitud[];
   enAccion: string | null;
   onCambio: (id: string, estado: Estado, borrador?: string) => void;
+  filtrada: boolean; // hay un filtro activo: el vacío se explica distinto
+  onVerTodas: () => void;
 }
 
 const CLASE_CABECERA =
   'font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500';
 
-export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
+export function SolicitudTable({
+  solicitudes,
+  enAccion,
+  onCambio,
+  filtrada,
+  onVerTodas,
+}: Props) {
   return (
     <Card className="border border-stone-300 bg-white shadow-sm">
       <CardHeader className="border-b border-stone-300">
@@ -41,15 +49,12 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
       </CardHeader>
 
       <CardContent className="p-0">
-        <Table>
-          <TableHeader className="bg-stone-50">
+        <Table className="max-md:block">
+          <TableHeader className="bg-stone-50 max-md:hidden">
             <TableRow className="border-stone-300 hover:bg-stone-50">
-              <TableHead className={`w-[120px] ${CLASE_CABECERA}`}>Folio</TableHead>
-              <TableHead className={`hidden w-[190px] lg:table-cell ${CLASE_CABECERA}`}>
-                Solicitante
-              </TableHead>
+              <TableHead className={`w-[150px] ${CLASE_CABECERA}`}>Folio · plazo</TableHead>
               <TableHead className={`w-[130px] ${CLASE_CABECERA}`}>Derecho</TableHead>
-              <TableHead className={`w-[220px] ${CLASE_CABECERA}`}>
+              <TableHead className={`w-[250px] ${CLASE_CABECERA}`}>
                 Urgencia · por qué
               </TableHead>
               <TableHead className={CLASE_CABECERA}>Triaje IA · ~2 s</TableHead>
@@ -57,7 +62,7 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
             </TableRow>
           </TableHeader>
 
-          <TableBody>
+          <TableBody className="max-md:block">
             {solicitudes.map((solicitud) => (
               <SolicitudRow
                 key={solicitud.id}
@@ -70,7 +75,19 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
           </TableBody>
         </Table>
 
-        {solicitudes.length === 0 && (
+        {solicitudes.length === 0 && filtrada && (
+          <p className="border-t border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+            Ninguna solicitud cumple este filtro.{' '}
+            <button
+              type="button"
+              onClick={onVerTodas}
+              className="font-medium text-stone-900 underline underline-offset-4 hover:no-underline"
+            >
+              Ver todas
+            </button>
+          </p>
+        )}
+        {solicitudes.length === 0 && !filtrada && (
           <p className="border-t border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
             La bandeja está vacía.{' '}
             <Link

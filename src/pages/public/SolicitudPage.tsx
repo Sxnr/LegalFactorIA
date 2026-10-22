@@ -3,7 +3,7 @@
 // feedback final. El borrador de la IA NO se muestra: la IA nunca le responde
 // al ciudadano (human-in-the-loop, README §1).
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircle, Lock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +23,9 @@ import { analizarSolicitud } from '@/lib/api';
 import type { Solicitud, TipoDerecho } from '@/lib/types';
 
 const MINIMO_CARACTERES = 10;
+// La IA responde en ~2 s (mediana medida); pasado este umbral se avisa que la
+// espera puede llegar a ~25 s, el máximo antes de registrar sin triaje automático.
+const AVISO_ESPERA_MS = 6000;
 
 const DERECHOS: TipoDerecho[] = [
   'acceso',
@@ -37,6 +40,16 @@ export default function SolicitudPage() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Solicitud | null>(null);
+  const [demorado, setDemorado] = useState(false);
+
+  useEffect(() => {
+    if (!cargando) return;
+    const temporizador = window.setTimeout(() => setDemorado(true), AVISO_ESPERA_MS);
+    return () => {
+      window.clearTimeout(temporizador);
+      setDemorado(false);
+    };
+  }, [cargando]);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -205,7 +218,9 @@ export default function SolicitudPage() {
             aria-hidden="true"
             className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
           />
-          Clasificando tu solicitud bajo la Ley 21.719…
+          {demorado
+            ? 'Está tardando más de lo habitual. Puede demorar hasta 25 segundos; tu solicitud no se pierde, no cierres esta página.'
+            : 'Registrando y clasificando tu solicitud…'}
         </p>
       )}
 

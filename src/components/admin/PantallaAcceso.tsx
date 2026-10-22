@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { guardarTokenAdmin } from '@/lib/api';
 
 interface Props {
-  /** Rechazo del servidor (401) o falta de configuración (503), si lo hay. */
+  /** Rechazo del servidor (401), si lo hubo; vacío en el primer ingreso. */
   mensajeError?: string;
   /** Se dispara tras guardar el token: el panel re-valida contra la API. */
   onAcceso: () => void;
@@ -54,14 +54,14 @@ export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
         Ingresa el token administrativo. Se guarda solo en esta pestaña.
       </p>
 
-      {mensajeError && (
+      {mensajeError ? (
         <p
           role="alert"
           className="mt-3 border border-red-200 border-l-4 border-l-red-700 bg-red-50 px-3 py-2 text-sm text-red-800"
         >
           {mensajeError}
         </p>
-      )}
+      ) : null}
       {errorLocal && (
         <p
           role="alert"
