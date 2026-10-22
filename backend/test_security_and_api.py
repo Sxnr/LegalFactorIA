@@ -1047,6 +1047,82 @@ class TestEdicionYBitacora(BaseAPITest):
         self.assertTrue(aprobada["editadoPorOficial"])
 
 
+_FONDO = (
+    "Se acoge el derecho de acceso del titular conforme al art. 5 de la Ley 19.628, "
+    "modificada por la Ley N.° 21.719. El responsable informará los datos tratados, su "
+    "origen, destinatarios y finalidad dentro de 30 días corridos (art. 11)."
+)
+
+
+class TestLimpiezaMetaEstado(BaseAPITest):
+    """Las frases sobre el estado del borrador se quitan antes de guardarlo."""
+
+    def test_quita_las_frases_vistas_en_produccion(self) -> None:
+        for frase in (
+            "Este documento es un borrador de resolución sujeto a revisión.",
+            "Este documento constituye un borrador de trabajo sujeto a revisión.",
+            "Pendiente de revisión y aprobación por el área jurídica.",
+            "Borrador pendiente de aprobación humana.",
+            "Borrador pendiente de revisión jurídica humana.",
+            "La presente resolución queda sujeta a aprobación del Oficial.",
+        ):
+            with self.subTest(frase=frase):
+                self.assertEqual(arco_service.limpiar_meta_estado(f"{_FONDO} {frase}"), _FONDO)
+                self.assertEqual(arco_service.limpiar_meta_estado(f"{frase} {_FONDO}"), _FONDO)
+
+    def test_no_toca_un_texto_sin_frases_de_estado(self) -> None:
+        texto = _FONDO + "\n\nNotifíquese al titular en su correo electrónico registrado."
+        self.assertEqual(arco_service.limpiar_meta_estado(texto), texto)
+
+    def test_no_corta_abreviaturas_como_art_5(self) -> None:
+        texto = _FONDO + " Este documento es un borrador sujeto a revisión."
+        limpio = arco_service.limpiar_meta_estado(texto)
+        self.assertIn("conforme al art. 5 de la Ley 19.628", limpio)
+        self.assertIn("Ley N.° 21.719", limpio)
+
+    def test_conserva_parrafos(self) -> None:
+        texto = f"{_FONDO}\nPendiente de aprobación humana.\nNotifíquese al titular por correo."
+        self.assertEqual(
+            arco_service.limpiar_meta_estado(texto),
+            f"{_FONDO}\nNotifíquese al titular por correo.",
+        )
+
+    def test_si_quedaria_muy_corto_conserva_el_original(self) -> None:
+        texto = "Este documento es un borrador de resolución sujeto a revisión jurídica."
+        self.assertEqual(arco_service.limpiar_meta_estado(texto), texto)
+
+    def test_semillas_no_cambian(self) -> None:
+        for _texto, analisis in arco_service.SEMILLA_DEMO:
+            with self.subTest(derecho=analisis.tipo_derecho.value):
+                self.assertEqual(
+                    arco_service.limpiar_meta_estado(analisis.borrador_resolucion),
+                    analisis.borrador_resolucion,
+                )
+
+    def _post(self) -> dict:
+        with self.assertLogs("legalfactoria.llm", level="WARNING") as registro:
+            respuesta = self.api.post("/api/analizar-arco", json={"texto": _TEXTO_CIUDADANO})
+        self.assertIn("se quitaron frases de estado del borrador", "\n".join(registro.output))
+        return respuesta.json()
+
+    def test_el_borrador_guardado_llega_limpio(self) -> None:
+        sucio = _FONDO + " Este documento es un borrador de resolución sujeto a revisión."
+        self.parchear_llm(analisis_fake(borrador_resolucion=sucio))
+        frontend = self._post()["frontend"]
+        self.assertEqual(frontend["borradorResolucion"], _FONDO)
+        self.assertEqual(frontend["borradorOriginalIA"], _FONDO)
+
+    def test_tambien_limpia_la_respuesta_del_modelo_de_respaldo(self) -> None:
+        sucio = "Borrador pendiente de aprobación humana. " + _FONDO
+        registrar = self.parchear_llm_secuencia(
+            error_gemini(errors.ClientError, 429, "RESOURCE_EXHAUSTED"),
+            analisis_fake(borrador_resolucion=sucio),
+        )
+        cuerpo = self._post()
+        self.assertEqual([r["model"] for r in registrar][-1], _RESPALDO_PRUEBA)
+        self.assertEqual(cuerpo["borrador_resolucion"], _FONDO)
+
+
 class TestContenidoLegal(TestCase):
     """Marco legal corregido: 30 días corridos, multas en UTM y arts. 5 a 9 / 11."""
 
