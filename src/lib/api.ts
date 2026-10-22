@@ -7,7 +7,13 @@
 // y un 401/503 bloquea por completo el fallback a mocks.
 
 import { solicitudesMock } from './mockData';
-import type { Estado, Solicitud } from './types';
+import type {
+  Estado,
+  EventoBitacora,
+  PlazoLegal,
+  Solicitud,
+  TipoDerecho,
+} from './types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -64,26 +70,49 @@ function aSolicitud(datos: BloqueFrontend): Solicitud {
   const bloque = (
     anidado && typeof anidado === 'object' ? anidado : datos
   ) as BloqueFrontend;
+  const texto = (camel: string, raiz?: string): string | undefined => {
+    const valor = bloque[camel] ?? (raiz ? datos[raiz] : undefined);
+    return typeof valor === 'string' ? valor : undefined;
+  };
+  // null explícito del backend (p. ej. resueltoEn de una pendiente) se conserva.
+  const textoONulo = (campo: string): string | null | undefined => {
+    const valor = bloque[campo];
+    return typeof valor === 'string' || valor === null ? valor : undefined;
+  };
+  const tipo = bloque.tipoDerecho ?? datos.tipo_derecho;
+  const editado = bloque.editadoPorOficial;
   return {
     id: String(bloque.id ?? datos.id ?? ''),
     textoLibre: String(bloque.textoLibre ?? datos.texto_ciudadano ?? ''),
-    tipoDerecho: (bloque.tipoDerecho ?? datos.tipo_derecho) as Solicitud['tipoDerecho'],
+    tipoDerecho: typeof tipo === 'string' ? (tipo as TipoDerecho) : null,
     urgencia: (bloque.urgencia ?? datos.urgencia) as Solicitud['urgencia'],
-    justificacionUrgencia:
-      typeof (bloque.justificacionUrgencia ?? datos.justificacion_urgencia) === 'string'
-        ? (bloque.justificacionUrgencia ?? datos.justificacion_urgencia) as string
-        : undefined,
+    justificacionUrgencia: texto('justificacionUrgencia', 'justificacion_urgencia'),
     resumen: String(bloque.resumen ?? datos.resumen_ia ?? ''),
     estado: (bloque.estado as Estado) ?? 'pendiente',
     createdAt: String(bloque.createdAt ?? datos.createdAt ?? ''),
-    borradorResolucion:
-      typeof (bloque.borradorResolucion ?? datos.borrador_resolucion) === 'string'
-        ? (bloque.borradorResolucion ?? datos.borrador_resolucion) as string
-        : undefined,
+    borradorResolucion: texto('borradorResolucion', 'borrador_resolucion'),
     piiProtegida: Array.isArray(bloque.piiProtegida ?? datos.pii_protegida)
       ? (bloque.piiProtegida ?? datos.pii_protegida) as string[]
       : undefined,
+    resueltoEn: textoONulo('resueltoEn'),
+    borradorOriginalIA: textoONulo('borradorOriginalIA'),
+    editadoPorOficial: typeof editado === 'boolean' || editado === null ? editado : undefined,
+    plazo: esPlazo(bloque.plazo) ? bloque.plazo : undefined,
+    bitacora: Array.isArray(bloque.bitacora)
+      ? (bloque.bitacora as EventoBitacora[])
+      : undefined,
+    triajeManual: Boolean(bloque.triajeManual ?? datos.triaje_manual),
+    motivoTriajeManual: textoONulo('motivoTriajeManual'),
   };
+}
+
+function esPlazo(valor: unknown): valor is PlazoLegal {
+  return (
+    typeof valor === 'object' &&
+    valor !== null &&
+    typeof (valor as PlazoLegal).diasRestantes === 'number' &&
+    typeof (valor as PlazoLegal).venceEl === 'string'
+  );
 }
 
 async function leerError(respuesta: Response, porDefecto?: string): Promise<string> {
@@ -176,10 +205,14 @@ export async function analizarSolicitud(texto: string): Promise<Solicitud> {
   return aSolicitud(cuerpo);
 }
 
-/** Cambia el estado (human-in-the-loop) de una solicitud, con token del Oficial. */
+/**
+ * Cambia el estado (human-in-the-loop) de una solicitud, con token del Oficial.
+ * `borrador` (contrato §2) solo viaja al aprobar y solo si el Oficial lo editó.
+ */
 export async function cambiarEstado(
   id: string,
   estado: Estado,
+  borrador?: string,
 ): Promise<Solicitud> {
   const cabeceras = cabecerasAdmin();
   if (!cabeceras) {
@@ -189,7 +222,11 @@ export async function cambiarEstado(
   const respuesta = await fetch(`${API_BASE}/api/solicitudes/${id}/estado`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...cabeceras },
-    body: JSON.stringify({ estado }),
+    body: JSON.stringify(
+      estado === 'aprobada' && borrador !== undefined
+        ? { estado, borrador_resolucion: borrador }
+        : { estado },
+    ),
   });
   if (respuesta.status === 401) {
     borrarTokenAdmin();
@@ -208,4 +245,28 @@ export async function cambiarEstado(
   if (!respuesta.ok) throw new Error(await leerError(respuesta));
   const cuerpo = (await respuesta.json()) as BloqueFrontend;
   return aSolicitud(cuerpo);
+}
+
+/** Resultado de reiniciar la demo: `no-disponible` si el backend no tiene DEMO_MODE (404). */
+export type ResultadoReinicio = 'ok' | 'no-disponible';
+
+/** Contrato §4: re-siembra SOL-001..003. 401/503/429 se informan como error. */
+export async function reiniciarDemo(): Promise<ResultadoReinicio> {
+  const cabeceras = cabecerasAdmin();
+  if (!cabeceras) {
+    throw new Error('Acceso denegado: falta el token del oficial en esta pestaña.');
+  }
+  const respuesta = await fetch(`${API_BASE}/api/demo/reset`, {
+    method: 'POST',
+    headers: cabeceras,
+  });
+  if (respuesta.status === 404) return 'no-disponible';
+  if (respuesta.status === 401) {
+    borrarTokenAdmin();
+    throw new Error(
+      `Acceso denegado: ${await leerError(respuesta, 'token del oficial rechazado.')}`,
+    );
+  }
+  if (!respuesta.ok) throw new Error(await leerError(respuesta));
+  return 'ok';
 }

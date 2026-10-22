@@ -23,11 +23,25 @@ export const ARTICULOS: Record<TipoDerecho, string> = {
 };
 
 interface Props {
-  tipo: TipoDerecho;
+  tipo: TipoDerecho | null; // null: triaje manual, aún sin clasificar
   className?: string;
 }
 
 export function DerechoBadge({ tipo, className }: Props) {
+  if (tipo === null) {
+    return (
+      <Badge
+        variant="outline"
+        title="La IA no clasificó este caso: lo clasifica el Oficial de Cumplimiento"
+        className={cn(
+          'border-dashed border-stone-400 bg-transparent font-mono text-[10px] uppercase tracking-[0.15em] text-stone-600 hover:bg-transparent',
+          className,
+        )}
+      >
+        Por clasificar
+      </Badge>
+    );
+  }
   return (
     <Badge
       variant="outline"

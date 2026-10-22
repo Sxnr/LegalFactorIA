@@ -50,16 +50,23 @@ export default function DashboardPage() {
     void recargar();
   }, [recargar]);
 
-  async function aplicar(id: string, estado: Estado) {
+  async function aplicar(id: string, estado: Estado, borrador?: string) {
     if (enAccion) return;
     setEnAccion(id);
     setAviso(null);
     try {
-      const actualizada = await cambiarEstado(id, estado);
+      const actualizada = await cambiarEstado(id, estado, borrador);
       setSolicitudes((previa) =>
         previa.map((s) => (s.id === id ? actualizada : s)),
       );
-      setAviso({ tipo: 'ok', mensaje: `${id}: ${MENSAJE_OK[estado]}` });
+      // Contrato §2: el backend decide si hubo edición respecto del texto de la IA.
+      const modalidad =
+        estado === 'aprobada' && typeof actualizada.editadoPorOficial === 'boolean'
+          ? actualizada.editadoPorOficial
+            ? ' Aprobada con edición del Oficial.'
+            : ' Aprobada sin edición.'
+          : '';
+      setAviso({ tipo: 'ok', mensaje: `${id}: ${MENSAJE_OK[estado]}${modalidad}` });
     } catch (exc) {
       const mensaje = exc instanceof Error ? exc.message : 'Error inesperado.';
       setAviso({ tipo: 'error', mensaje: `No se pudo actualizar ${id}: ${mensaje}` });

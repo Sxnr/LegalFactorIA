@@ -22,7 +22,7 @@ import type { Estado, Solicitud } from '@/lib/types';
 interface Props {
   solicitudes: Solicitud[];
   enAccion: string | null;
-  onCambio: (id: string, estado: Estado) => void;
+  onCambio: (id: string, estado: Estado, borrador?: string) => void;
 }
 
 const CLASE_CABECERA =
@@ -36,7 +36,7 @@ export function SolicitudTable({ solicitudes, enAccion, onCambio }: Props) {
           Bandeja de expedientes
         </CardTitle>
         <CardDescription className="text-stone-500">
-          Primero el triaje IA; el reclamo original se expande bajo demanda.
+          Primero el plazo y el triaje IA; el expediente se abre bajo demanda.
         </CardDescription>
       </CardHeader>
 

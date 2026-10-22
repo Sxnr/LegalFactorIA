@@ -24,6 +24,8 @@ const PASOS = [
 ] as const;
 
 export function AcuseRecibo({ solicitud }: { solicitud: Solicitud }) {
+  // Sin triaje IA no hay derecho ni urgencia que mostrar: lo decide una persona.
+  const sinClasificar = solicitud.triajeManual === true || solicitud.tipoDerecho === null;
   return (
     <Card className="border border-stone-300 bg-white shadow-sm" aria-live="polite">
       <CardHeader className="border-b border-stone-800">
@@ -59,22 +61,47 @@ export function AcuseRecibo({ solicitud }: { solicitud: Solicitud }) {
               <EstadoBadge estado={solicitud.estado} />
             </dd>
           </div>
-          <div>
-            <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
-              Derecho ejercido
-            </dt>
-            <dd className="mt-0.5">
-              <DerechoBadge tipo={solicitud.tipoDerecho} />
-            </dd>
-          </div>
-          <div>
-            <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
-              Urgencia asignada
-            </dt>
-            <dd className="mt-0.5">
-              <UrgencyBadge urgencia={solicitud.urgencia} />
-            </dd>
-          </div>
+          {sinClasificar ? (
+            <div className="sm:col-span-2">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                Clasificación
+              </dt>
+              <dd className="text-sm text-stone-900">
+                En revisión por el equipo jurídico, que identificará el derecho
+                ejercido al leer tu solicitud.
+              </dd>
+            </div>
+          ) : (
+            <>
+              <div>
+                <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                  Derecho ejercido
+                </dt>
+                <dd className="mt-0.5">
+                  <DerechoBadge tipo={solicitud.tipoDerecho} />
+                </dd>
+              </div>
+              <div>
+                <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                  Urgencia asignada
+                </dt>
+                <dd className="mt-0.5">
+                  <UrgencyBadge urgencia={solicitud.urgencia} />
+                </dd>
+              </div>
+            </>
+          )}
+          {solicitud.plazo && (
+            <div className="sm:col-span-2">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
+                Plazo de respuesta
+              </dt>
+              <dd className="font-mono text-sm text-stone-900">
+                hasta el {formatearFecha(solicitud.plazo.venceEl)} ·{' '}
+                {solicitud.plazo.diasCorridos} días corridos desde el ingreso (art. 11)
+              </dd>
+            </div>
+          )}
         </dl>
 
         <Separator className="bg-stone-200" />
