@@ -1,5 +1,7 @@
 // Cliente HTTP de la API LegalFactorIA.
-// Si el backend está apagado, GET de listado cae en mockData (nunca pantalla en blanco).
+// Backend sin respuesta: en desarrollo, el listado cae en mockData para trabajar
+// sin API; en producción nunca se muestran datos de prueba: la UI informa que se
+// está conectando (Render gratuito tarda hasta ~1 min en despertar) y reintenta.
 // Autenticación del Oficial (contrato §3): el token NUNCA vive en una variable
 // VITE_* (quedaría en el bundle público). El Oficial lo ingresa en la pantalla
 // de acceso de /admin; se guarda en sessionStorage (clave `admin_token`, solo
@@ -16,6 +18,72 @@ import type {
 } from './types';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+/** Datos de prueba solo en desarrollo (`vite dev`), nunca en el build de producción. */
+const USAR_DATOS_PRUEBA = import.meta.env.DEV;
+
+/** Espera máxima a que el servidor despierte y cada cuánto se reintenta. */
+export const ESPERA_ARRANQUE_MS = 90_000;
+export const INTERVALO_REINTENTO_MS = 5_000;
+const TIMEOUT_CONSULTA_MS = 10_000; // GET (salud y bandeja)
+const TIMEOUT_ANALISIS_MS = 40_000; // POST: el backend responde en ≤ ~25 s
+
+/** El servidor no respondió (caído, despertando o sin red); no es un error de la solicitud. */
+export class ErrorConexion extends Error {
+  constructor(mensaje = 'No hay conexión con el servidor.') {
+    super(mensaje);
+    this.name = 'ErrorConexion';
+  }
+}
+
+// 502/504 los devuelve el proxy del hosting mientras el servicio arranca. El 503
+// propio del backend (sin ADMIN_TOKEN) se trata aparte, según el contrato §3.
+const ESTADOS_DE_ARRANQUE = [502, 504];
+
+/** fetch con tiempo límite: una petición colgada cuenta como falla de conexión. */
+async function pedir(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch {
+    throw new ErrorConexion();
+  }
+  if (ESTADOS_DE_ARRANQUE.includes(respuesta.status)) throw new ErrorConexion();
+  return respuesta;
+}
+
+/** ¿Responde /health ahora? */
+async function servidorDisponible(): Promise<boolean> {
+  try {
+    return (await pedir(`${API_BASE}/health`, {}, TIMEOUT_CONSULTA_MS)).ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Ping sin esperar respuesta: despierta el backend apenas se abre la página. */
+export function despertarServidor(): void {
+  void servidorDisponible();
+}
+
+/**
+ * Espera a que /health responda, reintentando cada 5 s hasta ~90 s.
+ * `alEsperar` se llama solo si el primer intento falla (para mostrar el aviso).
+ */
+export async function esperarServidor(
+  alEsperar: () => void,
+  senal?: AbortSignal,
+): Promise<boolean> {
+  const inicio = Date.now();
+  if (await servidorDisponible()) return true;
+  alEsperar();
+  while (Date.now() - inicio < ESPERA_ARRANQUE_MS) {
+    await new Promise((fin) => setTimeout(fin, INTERVALO_REINTENTO_MS));
+    if (senal?.aborted) return false;
+    if (await servidorDisponible()) return true;
+  }
+  return false;
+}
 
 /** Clave de sessionStorage donde el Oficial guarda su token (pestaña actual). */
 const CLAVE_TOKEN_ADMIN = 'admin_token';
@@ -136,6 +204,7 @@ export async function listarSolicitudes(): Promise<{
   solicitudes: Solicitud[];
   fuente: 'api' | 'mock' | null;
   error: ErrorBloqueo | null;
+  sinConexion?: boolean; // producción: el servidor no respondió; la UI reintenta
 }> {
   const cabeceras = cabecerasAdmin();
   if (!cabeceras) {
@@ -147,12 +216,17 @@ export async function listarSolicitudes(): Promise<{
     };
   }
 
+  // Backend sin respuesta (no es un problema de autorización).
+  const sinRespuesta = () =>
+    USAR_DATOS_PRUEBA
+      ? { solicitudes: solicitudesMock, fuente: 'mock' as const, error: null }
+      : { solicitudes: [], fuente: null, error: null, sinConexion: true };
+
   let respuesta: Response;
   try {
-    respuesta = await fetch(`${API_BASE}/api/solicitudes`, { headers: cabeceras });
+    respuesta = await pedir(`${API_BASE}/api/solicitudes`, { headers: cabeceras }, TIMEOUT_CONSULTA_MS);
   } catch {
-    // Backend apagado (no es un problema de autorización): demo con mocks.
-    return { solicitudes: solicitudesMock, fuente: 'mock', error: null };
+    return sinRespuesta();
   }
 
   if (respuesta.status === 401) {
@@ -184,20 +258,26 @@ export async function listarSolicitudes(): Promise<{
     };
   }
 
-  if (!respuesta.ok) {
-    return { solicitudes: solicitudesMock, fuente: 'mock', error: null };
-  }
+  if (!respuesta.ok) return sinRespuesta();
   const datos = (await respuesta.json()) as BloqueFrontend[];
   return { solicitudes: datos.map(aSolicitud), fuente: 'api', error: null };
 }
 
-/** Envía un texto libre al clasificador y devuelve la solicitud creada. */
+/**
+ * Envía un texto libre al clasificador y devuelve la solicitud creada.
+ * Lanza `ErrorConexion` si el servidor no respondió. No se reintenta solo: si
+ * la petición llegó, un reintento automático duplicaría la solicitud.
+ */
 export async function analizarSolicitud(texto: string): Promise<Solicitud> {
-  const respuesta = await fetch(`${API_BASE}/api/analizar-arco`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ texto }),
-  });
+  const respuesta = await pedir(
+    `${API_BASE}/api/analizar-arco`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ texto }),
+    },
+    TIMEOUT_ANALISIS_MS,
+  );
   if (!respuesta.ok) throw new Error(await leerError(respuesta));
   const cuerpo = (await respuesta.json()) as BloqueFrontend;
   return aSolicitud(cuerpo);
