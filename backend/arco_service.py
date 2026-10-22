@@ -399,6 +399,43 @@ def _envolver_para_llm(texto: str) -> str:
     )
 
 
+# Frases sobre el ESTADO del borrador ("este documento es un borrador sujeto a
+# revisión", "pendiente de aprobación"...). El prompt las prohíbe, pero si el
+# modelo (o el de respaldo) las escribe igual terminarían dentro del acta que
+# recibe el titular. Se eliminan oraciones completas; el resto queda intacto.
+_META_ESTADO = re.compile(
+    r"\bpendiente(?:s)? de (?:revisi[oó]n|aprobaci[oó]n)"
+    r"|\bsujet[oa] a (?:revisi[oó]n|aprobaci[oó]n|validaci[oó]n)"
+    r"|\bdocumento de trabajo\b"
+    r"|\b(?:este|el presente|la presente)\s+(?:documento|texto|escrito)\b[^.]*\bborrador\b"
+    r"|\bborrador (?:de (?:resoluci[oó]n|trabajo)|preliminar|pendiente)\b",
+    re.IGNORECASE,
+)
+# Fin de oración: punto, ? o ! seguido de espacio y mayúscula (así "art. 5" o
+# "N.° 21.719" no se cortan).
+_FIN_DE_ORACION = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«\"(])")
+_LARGO_MINIMO_BORRADOR = 50  # el mismo mínimo que exige AnalisisIA
+
+
+def limpiar_meta_estado(borrador: str) -> str:
+    """Quita del borrador las oraciones que hablan de su propio estado.
+
+    Trabaja por línea y por oración; el texto que no coincide no se toca. Si
+    quitar esas oraciones dejara menos de 50 caracteres, devuelve el original:
+    mejor un borrador con una frase de más que uno vacío (el Oficial lo edita).
+    """
+    lineas = []
+    for linea in borrador.split("\n"):
+        oraciones = _FIN_DE_ORACION.split(linea)
+        conservadas = [o for o in oraciones if not _META_ESTADO.search(o)]
+        if len(conservadas) == len(oraciones):
+            lineas.append(linea)  # sin cambios: se conserva tal cual
+        elif conservadas:
+            lineas.append(" ".join(conservadas))
+    limpio = "\n".join(lineas).strip()
+    return limpio if len(limpio) >= _LARGO_MINIMO_BORRADOR else borrador
+
+
 def _verificar_salida_llm(analisis: AnalisisIA) -> None:
     """Rechaza salidas que evidencien obediencia a una inyección de prompt.
 
@@ -516,6 +553,10 @@ async def triar_texto(texto: str) -> ResultadoTriaje:
         if isinstance(analisis, AnalisisIA):
             try:
                 _verificar_salida_llm(analisis)
+                borrador = limpiar_meta_estado(analisis.borrador_resolucion)
+                if borrador != analisis.borrador_resolucion:
+                    logger.warning("[llm] %s: se quitaron frases de estado del borrador", modelo)
+                    analisis = analisis.model_copy(update={"borrador_resolucion": borrador})
                 return ResultadoTriaje(analisis, pii_protegida, modelo)
             except ErrorLLM as exc:
                 rechazos_inyeccion += 1
