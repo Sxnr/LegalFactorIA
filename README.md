@@ -19,6 +19,7 @@
 | API (versión desplegada: `commit` y `rama`) | <https://legalfactoria-api.onrender.com/api/estado> |
 | Video demo (≤ 5 min) | _pendiente: enlace al video_ |
 | Deck del pitch | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) · _pendiente: enlace a la versión final_ |
+| Checklist de los 8 entregables SOHO | [`docs/entrega-final/ENTREGABLES.md`](docs/entrega-final/ENTREGABLES.md) |
 
 La API usa el plan gratuito de Render: la primera visita tras 15 min sin uso puede tardar hasta ~1 min en
 despertar (la aplicación lo avisa y reintenta). Datos 100 % sintéticos.
@@ -76,6 +77,8 @@ Desglose estimado de los 20 minutos de triaje manual (por reclamo; supuesto del 
 | Clasificación + urgencia + resumen + resolución de fondo (Gemini) | **~4 s** (medición interna: 3 llamadas reales a `gemini-3.5-flash-lite`, 21-10-2026, 3,4–3,7 s) |
 | Revisión y aprobación de la persona (1 clic) | ~30 s (estimado) |
 | **Ahorro por caso (hipótesis a validar en el piloto)** | **≈ 19 min (estimado)** |
+
+**Mercado:** 56.342 empresas medianas y grandes en Chile (Mediana 38.354 + Grande 17.988; SII, año comercial 2024, cifras preliminares). Enfoque inicial: medianas con muchos datos de clientes (retail, salud, financiera). Competencia y posicionamiento en [`docs/ESTANDAR_SOHO.md` §5](docs/ESTANDAR_SOHO.md).
 
 **Caso de negocio (banco de 30 reclamos/mes):**
 
