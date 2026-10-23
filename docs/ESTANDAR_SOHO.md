@@ -35,6 +35,15 @@
   justificación legal, resume el caso y redacta un **borrador** de resolución.
   Todo con **Google Gemini** (`google-genai`, salida estructurada JSON validada
   por Pydantic).
+* **Modelos:** `gemini-3.5-flash-lite` (principal) y `gemini-3.8-flash` (respaldo ante
+  429, 503 o 8 s sin respuesta), plan gratuito de la API de Gemini.
+* **Prompts:** un único prompt de sistema versionado en el repositorio
+  (`SYSTEM_PROMPT` en `backend/arco_service.py`) y el esquema de salida
+  (`AnalisisIA` en `backend/schemas.py`); el reclamo viaja delimitado como dato no
+  confiable. No hay ajuste fino (fine-tuning) ni entrenamiento propio.
+* **Datos:** solo textos sintéticos de demostración (3 semillas y pruebas); ningún
+  dataset de personas reales. RUT, correo y móvil se enmascaran antes de enviar el
+  texto al modelo.
 * **Qué NO hace la IA:** no responde al ciudadano, no aprueba, no rechaza, no
   envía correos, no persiste por su cuenta y no tiene acceso a sistemas de la
   empresa.
@@ -79,7 +88,25 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 
 ## 4. Plan a 90 días (Cupcake MVP)
 
-### Días 0–30 · Validar el cupcake (adquisición y confianza)
+Tres etapas: **piloto** (validar con usuarios reales), **producción** (endurecer para datos
+reales) y **lanzamiento** (abrir el negocio).
+
+* **Hipótesis del piloto:** en una empresa mediana con muchos datos de clientes, el encargado de
+  datos confía en aprobar (editando o no) la resolución que propone la IA, y así cada solicitud
+  pasa de ~20 min de triaje manual (estimado) a unos minutos de revisión humana, siempre dentro
+  del plazo de 30 días corridos.
+* **Dueño del problema:**
+  * *Quién compra:* en empresas medianas, normalmente el dueño o gerente general (a veces
+    marketing o un encargado de cumplimiento); rara vez existe un área legal o de datos.
+  * *Quién usa:* el Oficial de Cumplimiento o encargado de datos, que revisa y firma.
+  * *Quién se beneficia:* el titular de los datos, que recibe una respuesta de fondo a tiempo.
+  * *Enfoque inicial:* medianas con muchos datos de clientes: retail, salud y financiera.
+* **Métricas del piloto:** tiempo de triaje y revisión por solicitud (medido, no estimado);
+  % de resoluciones aprobadas sin edición (indicador del panel); % respondidas dentro de plazo;
+  % de solicitudes en triaje manual; solicitudes por semana; y si el encargado seguiría usándolo
+  (entrevista al cierre).
+
+### Días 0–30 · Piloto (validar la hipótesis con usuarios reales)
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
   MVP actual (triaje IA en ~4 s por caso, medición interna: 3 llamadas reales a
@@ -95,9 +122,13 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
   respaldo y triaje manual (checklist §1, filas 6 y 12).
 * **Técnico — requisito antes de cualquier piloto con datos reales:** plan de la
   API con términos de privacidad de pago; en el plan gratuito no se deben enviar
-  datos personales (checklist §1, fila 13).
+  datos personales (checklist §1, fila 13). Costo medido: **≈ US$0,0015 por
+  solicitud** (1.815 tokens de entrada y 399 de salida con `gemini-3.5-flash-lite`,
+  1 llamada real del 22-10-2026; precio Standard US$0,30 / US$2,50 por millón de
+  tokens de entrada / salida, página oficial de precios de la API de Gemini
+  consultada el 22-10-2026): ≈ US$1,5 por cada 1.000 solicitudes.
 
-### Días 31–60 · Endurecer (confiabilidad y cumplimiento)
+### Días 31–60 · Producción (confiabilidad y cumplimiento para datos reales)
 
 * **Persistencia:** PostgreSQL con SQLAlchemy; migraciones; borrado/expiración
   definidos (retención mínima por finalidad). Hoy el almacén vive en memoria y
@@ -114,7 +145,11 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 * **Flujo de prórroga (Art. 11):** registrar la prórroga única de 30 días
   corridos con su motivo y la comunicación al titular; `plazos.py` hoy calcula
   solo el plazo inicial.
-* **Observabilidad:** `/health` extendido, logs estructurados sin PII,
+* **Modelo de respaldo ligero:** reemplazar `gemini-3.8-flash` (mediana 17,1 s) por
+  otro modelo ligero con cuota propia, verificado en el catálogo de la key, para
+  que el respaldo alcance a responder en los ~17 s que le quedan
+  ([ARQUITECTURA.md §7](ARQUITECTURA.md)).
+* **Observabilidad:** `/api/estado` ya informa el commit desplegado; faltan logs estructurados sin PII,
   alertas de rate-limit, de respuestas 429 del modelo y de solicitudes en
   triaje manual.
 * **Calidad del modelo:** set de 50 casos de prueba ciega; medir acierto de
@@ -122,7 +157,7 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
   (formalidad, ortografía, extensión) para medir el riesgo de la fila 14;
   ajustar prompt con evidencia.
 
-### Días 61–90 · Escalar el negocio (multi-tenant y canal)
+### Días 61–90 · Lanzamiento (multi-tenant, canal y primeros clientes)
 
 * Multi-tenant (una instancia por empresa, datos aislados por esquema).
 * Canal de ingreso alternativo: casilla de correo que alimenta el portal
@@ -138,3 +173,70 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 en aprobar con un clic un triaje hecho por IA, y la empresa mide el ahorro en
 horas-hombre legales por mes.
 <!-- Joaquín: completar (hipótesis, métricas de éxito y dueño del problema) -->
+
+---
+
+## 5. Mercado y competencia (preliminar · a verificar)
+
+### 5.1 Mercado
+
+**56.342 empresas medianas y grandes** en Chile: Mediana 38.354 + Grande 17.988 (SII, año comercial
+2024, cifras preliminares; archivo "Estadísticas de Empresas por Tramo según ventas (5 tramos)").
+Enfoque inicial: medianas con muchos datos de clientes (retail, salud, financiera).
+
+### 5.2 Soluciones en el mercado (tabla del equipo)
+
+> **Preliminar · a verificar.** Fuente: páginas comerciales de cada proveedor, consultadas el 22-10-2026.
+> No usar en el pitch como dato confirmado sin revisar la fila contra la evidencia de §5.3.
+
+| Solución | Qué ofrece según su sitio | Precio publicado |
+|:--|:--|:--|
+| cumple21719.cl | Plataforma gratuita; soporte e implementación aparte | Gratis |
+| leyproteccion.cl | Solicitudes básicas; aprobación solo en plan superior | Gratis a 4 UF/mes + IVA ¹ |
+| Confirmer360 (grupo Aurafy) | Suite ISO + Ley 21.719: RAT con IA, ARSOP con portal autenticado por RUT, plazo 30 días con alertas y semáforo, borrador de respuesta, brechas con borrador IA | Desde 1 UF/mes |
+| iDataSeguro | Portal de solicitudes y alertas de vencimiento | Desde $39.000/mes + IVA ² |
+| PrivacyEngine | ARCO+ para e-commerce, con límite de solicitudes | Desde 5 UF/mes |
+| SmartDPO | Planes Esencial / Cumplimiento / Empresa | 5 / 18 / 40 UF/mes |
+| C-ONLINE | Protección de datos con gestión ARCO/P | 10 UF/mes + IVA |
+
+¹ Al revisar el sitio (22-10-2026) la tabla de planes llega también a "10 UF + IVA/mes" (Avanzado) y "A medida" (Corporativo).
+² Al revisar el sitio (22-10-2026) los precios publicados están en UF: "desde UF 1,2 mensual + IVA, referencial"; no se encontró "$39.000".
+
+### 5.3 Criterios con evidencia (sitios públicos, 22-10-2026)
+
+Valores: ✔ (el sitio dice que lo tiene) · parcial · "no informado en su sitio". Solo páginas públicas,
+sin registro, formularios ni demos. "No informado" no significa que no lo tengan: significa que su
+sitio no lo dice.
+
+| Criterio | LegalFactorIA | Confirmer360 | iDataSeguro | cumple21719.cl | leyproteccion.cl | PrivacyEngine | SmartDPO | C-ONLINE |
+|:--|:--|:--|:--|:--|:--|:--|:--|:--|
+| 1. Solicitud en texto libre, sin formulario rígido ni login del titular | ✔ | no informado en su sitio ᵃ | parcial | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 2. Clasifica el derecho con IA | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 3. Redacta borrador / resolución con IA | ✔ | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 4. Explica la urgencia o el riesgo del caso | ✔ | parcial | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 5. Enmascara o minimiza datos personales antes de la IA | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 6. Calcula el plazo legal con semáforo / alertas | ✔ | ✔ | ✔ | parcial | parcial | no informado en su sitio | parcial | parcial |
+| 7. Exige aprobación humana y deja bitácora / acta | ✔ | parcial | parcial | parcial | parcial | parcial | parcial | parcial |
+| 8. Precio y límite de solicitudes por plan | por definir | desde 1 UF + IVA/mes; sin límite de solicitudes | UF 1,2–6,1 + IVA/mes; no cobra por solicitud | gratis; límite no informado | gratis a 10 UF + IVA/mes y a medida; límite no informado | UF 5 / 12 / 25 al mes con 50 / 200 / 1.000 solicitudes | 5 / 18 / 40 UF/mes; límite de solicitudes no informado | UF 10/mes + IVA; límite no informado |
+
+ᵃ Su portal es "autenticado por RUT" (requiere identificarse).
+
+**Evidencias (URL + frase textual):**
+
+- **LegalFactorIA** (repositorio): texto libre sin login en `/` (`src/pages/public/SolicitudPage.tsx`); derecho, urgencia con hechos del caso y resolución por IA (`backend/arco_service.py`, `SYSTEM_PROMPT`); enmascaramiento de RUT, correo y móvil antes de la IA (`sanitizar_pii`); plazo en hora de Chile y semáforo (`backend/plazos.py`, `PlazoBadge`); aprobación humana obligatoria, bitácora y acta (`PATCH /api/solicitudes/{id}/estado`, `src/lib/acta.ts`).
+- **Confirmer360**
+  - confirmer360.com/datos-personales-chile/: "Portal del Titular autenticado por RUT"; "Identifica solicitudes ARSOP atrasadas o próximas a vencer"; sobre la IA: "No reemplaza el análisis legal ni la revisión interna".
+  - confirmer360.com/ley-21719/: "Alerta automática de plazo legal (30 días corridos), asignación de responsable y registro de respuesta entregada"; "IA: sugiere la respuesta procesal correcta según el tipo de derecho solicitado"; (agente Atlas) "con borrador de respuesta al titular".
+  - confirmer360.com/datos-personales-chile/precios/: "bandeja de solicitudes con semáforo de plazos"; "log de auditoría inmutable"; "1 UF + IVA / mes" (Esencial, "Titulares Hasta 10.000"); "Ningún plan limita solicitudes, consentimientos, finalidades ni evidencias". (confirmer360.com/precios/ respondió 404.)
+- **iDataSeguro** (idataseguro.cl, idataseguro.cl/precios): "Sin cuenta: el titular ingresa directo y sigue su caso por código"; "Plazo de respuesta calculado solo: 30 días corridos, prorrogables por otros 30 (art. 11)"; "alertas de vencimiento"; "Registro de auditoría inmutable"; IA como "Asistente de IA consultor normativo, que responde citando artículo"; "el plan ARCO+ va desde UF 1,2 hasta UF 1,7"; "No cobramos por solicitud de derechos recibida ni por titular registrado".
+- **cumple21719.cl**: "Portal ARCOP Portal público. 6 derechos. Workflow con SLA de 30 días corridos (Art. 11)"; "Community Edition — 100% gratuita"; "Revisión humana" (en el módulo de decisiones automatizadas, no en el de solicitudes); "Registro inmutable" (en el gestor de consentimientos).
+- **leyproteccion.cl** (aplicación web; texto de la tabla de planes del sitio): planes "General · Gratis", "Esencial · 1 UF + IVA/mes", "Integral · 4 UF + IVA/mes", "Avanzado · 10 UF + IVA/mes", "Corporativo · A medida"; Derechos ARCOPB: "Básicas (sin aprobación)" en el plan gratuito, "Operativo simple (1 nivel)", "Completo (matriz RACI)", "Avanzado (matriz RACI + DPO)", "Enterprise (auditoría completa)"; "ARCOPB — Plazos de respuesta al titular".
+- **PrivacyEngine** (privacyengine.cl): "Portal ARCO público"; "nuestros agentes de IA orquestan la purga simultánea en 28 sistemas" (la IA borra datos en sistemas conectados; no se informa que clasifique ni redacte); "Cada operación queda sellada en un ledger SHA-256"; "Starter UF 5 /mes 50 solicitudes/mes", "Growth UF 12 /mes 200 solicitudes/mes", "Pro UF 25 /mes 1,000 solicitudes/mes".
+- **SmartDPO** (smartdpo.cl): "Canal estructurado para que los ciudadanos ejerzan sus derechos"; "Monitoreo estricto de plazos legales"; "Auditoría Inmutable con SHA-256"; "5 UF / mes" (3 usuarios, "Hasta 5.000" titulares), "18 UF / mes", "40 UF / mes".
+- **C-ONLINE** (conline.cl): "Portal público para que los titulares ejerzan sus derechos ARCO/P"; "Flujo de aprobación con plazos legales"; "Notificaciones automáticas al DPO"; "Historial y trazabilidad completa"; "Protección de Datos Personales UF 10 /mes + IVA". (c-online.cl respondió 403; se usó conline.cl, que se presenta como C-ONLINE.)
+
+### 5.4 Posicionamiento
+
+Las suites cubren todo un poco; LegalFactorIA resuelve a fondo el flujo de solicitudes de titulares: texto
+libre → IA identifica el derecho → urgencia explicada con hechos del caso → datos enmascarados antes de la
+IA → resolución redactada → firma humana obligatoria → bitácora y acta.
