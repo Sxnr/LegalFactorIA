@@ -183,6 +183,19 @@
 }
 
 @layer components {
+  /* Franjas ornamentales de la página ciudadana (SolicitudPage.tsx): el alto
+     escala con el ancho de la ventana manteniendo la proporción de la imagen,
+     acotado entre --franja-min y --franja-max. En pantallas bajas la superior
+     se compacta para que el formulario quede visible. */
+  .franja {
+    --franja-h: clamp(var(--franja-min), calc(100vw * var(--franja-proporcion)), var(--franja-max));
+  }
+  @media (max-height: 820px) {
+    .franja.franja-compacta {
+      --franja-h: var(--franja-min);
+    }
+  }
+
   /* Foco visible de marca para enlaces y botones de texto sobre papel
      (cobre --cobre: 4.1:1 sobre blanco, WCAG 2.1 1.4.11).
      Sobre tinta oscura (membrete) el foco es arena, ver Membrete.tsx. */
