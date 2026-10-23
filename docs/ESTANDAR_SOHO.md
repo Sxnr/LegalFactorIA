@@ -92,9 +92,10 @@ Tres etapas: **piloto** (validar con usuarios reales), **producción** (endurece
 reales) y **lanzamiento** (abrir el negocio).
 
 * **Hipótesis del piloto:** en una empresa mediana con muchos datos de clientes, el encargado de
-  datos confía en aprobar (editando o no) la resolución que propone la IA, y así cada solicitud
-  pasa de ~20 min de triaje manual (estimado) a unos minutos de revisión humana, siempre dentro
-  del plazo de 30 días corridos.
+  datos confía en aprobar (editando o no) la resolución que propone la IA, de modo que el triaje
+  repetitivo deja de ser trabajo manual y todas las solicitudes se responden dentro del plazo de
+  30 días corridos. El tiempo real de revisión se mide en el piloto: el equipo no publica cifras
+  de tiempo ni de ahorro antes de medirlas.
 * **Dueño del problema:**
   * *Quién compra:* en empresas medianas, normalmente el dueño o gerente general (a veces
     marketing o un encargado de cumplimiento); rara vez existe un área legal o de datos.
@@ -110,9 +111,9 @@ reales) y **lanzamiento** (abrir el negocio).
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
   MVP actual (triaje IA en ~4 s por caso, medición interna: 3 llamadas reales a
-  `gemini-3.5-flash-lite` con texto sintético, 21-10-2026, 3,4–3,7 s), con casos reales (sintéticos o des-anonimizados).
-  Hipótesis a validar: que el triaje manual estimado en ~20 min por caso baje a la
-  revisión humana del borrador; el ahorro por caso se mide en el piloto, no está medido aún.
+  `gemini-3.5-flash-lite` con texto sintético, 21-10-2026, 3,4–3,7 s; dato técnico, no se usa en
+  el pitch), con casos reales (sintéticos o des-anonimizados). El ahorro por caso se mide en el
+  piloto, no está medido aún.
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.
 * Documentar lecciones de UX del oficial (¿qué campos faltan en la tabla?).
