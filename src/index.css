@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+/* Gótica de marca (OFL-1.1, autoalojada): SOLO el nombre "LegalFactorIA" del membrete. */
+@import "@fontsource/unifrakturmaguntia/400.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -15,6 +17,19 @@
  *   Membrete / acción ....... bg-stone-900 text-stone-50
  *   Color SOLO en badges de urgencia (rojo / ámbar) — efecto Von Restorff.
  *   Folios, RUT y fechas .... font-mono
+ *
+ * Marco oscuro (fondo de la página ciudadana, membrete y franjas):
+ *   --papel #1c1917 · --tarjeta #24211f · --tinta #e7e5e4 · --tenue #a8a29e
+ *   --fantasma #78716c (solo decorativo: 3.6:1, no alcanza AA para texto)
+ *   --linea #292524 · --borde #44403c
+ *   Las tarjetas (formulario, acuse, panel) siguen claras para la lectura.
+ *   Urgencia y estados: sin cambios (rojo / ámbar en sus insignias).
+ *
+ * Acento de marca cobre (derivado del logo). Solo marca: logo, subrayado de la
+ * navegación, filete del membrete, foco y detalles. Nunca para estados del panel.
+ *   --cobre-sombra #7c3a1d ... detalles sobre papel claro (> 7:1, AAA)
+ *   --cobre #b8683a .......... anillo de foco (--ring) y filete del membrete (4.1:1)
+ *   --cobre-luz #e0a47e ...... solo sobre el marco oscuro: pestaña activa (> 8:1, AAA)
  */
 
 :root {
@@ -35,7 +50,21 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  /* Anillo de foco con identidad de marca: cobre #b8683a (4.1:1 sobre blanco,
+     cumple WCAG 2.1 1.4.11 para elementos gráficos). */
+  --ring: #b8683a;
+  /* Acento de marca cobre — ver comentario superior. */
+  --cobre: #b8683a;
+  --cobre-luz: #e0a47e;
+  --cobre-sombra: #7c3a1d;
+  /* Marco oscuro — ver comentario superior. */
+  --papel: #1c1917;
+  --tarjeta: #24211f;
+  --tinta: #e7e5e4;
+  --tenue: #a8a29e;
+  --fantasma: #78716c;
+  --linea: #292524;
+  --borde: #44403c;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -55,6 +84,7 @@
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Inter Variable', sans-serif;
+  --font-marca: 'UnifrakturMaguntia', 'Inter Variable', serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -86,6 +116,17 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  /* Marca y marco → utilidades text-cobre, bg-papel, border-borde, text-tinta… */
+  --color-cobre-sombra: var(--cobre-sombra);
+  --color-cobre: var(--cobre);
+  --color-cobre-luz: var(--cobre-luz);
+  --color-papel: var(--papel);
+  --color-tarjeta: var(--tarjeta);
+  --color-tinta: var(--tinta);
+  --color-tenue: var(--tenue);
+  --color-fantasma: var(--fantasma);
+  --color-linea: var(--linea);
+  --color-borde: var(--borde);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -138,5 +179,15 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer components {
+  /* Foco visible de marca para enlaces y botones de texto sobre papel
+     (cobre --cobre: 4.1:1 sobre blanco, WCAG 2.1 1.4.11).
+     Sobre tinta oscura (membrete) el foco es arena, ver Membrete.tsx. */
+  .foco-marca:focus-visible {
+    outline: 2px solid var(--cobre);
+    outline-offset: 2px;
   }
 }

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import { guardarTokenAdmin } from '@/lib/api';
 
 interface Props {
@@ -15,8 +16,10 @@ interface Props {
   onAcceso: () => void;
 }
 
+// Foco con identidad de marca: --ring (cobre #b8683a, 4.1:1 sobre papel) reemplaza
+// al anillo gris sin perder sobriedad.
 const CLASE_INPUT =
-  'h-9 w-full rounded-2xl border border-stone-300 bg-stone-50 px-3 font-mono text-sm text-stone-900 outline-none transition-[border-color,box-shadow] placeholder:text-stone-400 focus:border-stone-900 focus-visible:ring-3 focus-visible:ring-stone-900/20';
+  'h-9 w-full rounded-2xl border border-stone-300 bg-stone-50 px-3 font-mono text-sm text-stone-900 outline-none transition-[border-color,box-shadow] placeholder:text-stone-400 focus:border-ring focus-visible:ring-3 focus-visible:ring-ring/40';
 
 export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
   const [token, setToken] = useState('');
@@ -40,14 +43,34 @@ export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
       aria-labelledby="titulo-acceso"
       className="mx-auto max-w-md border border-stone-300 border-l-4 border-l-stone-900 bg-white p-6 shadow-sm"
     >
-      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-stone-500">
+      {/* El logo sobre la hoja blanca no necesita marco: su fondo es blanco. */}
+      <div className="flex items-center gap-3">
+        <img
+          src="/assets/logo.webp"
+          alt=""
+          aria-hidden="true"
+          className="size-10 shrink-0 object-contain"
+        />
+        <span className="leading-tight">
+          <span className="block text-sm font-semibold text-stone-900">
+            LegalFactorIA
+          </span>
+          <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-stone-500">
+            Gestión de solicitudes ARCO+
+          </span>
+        </span>
+      </div>
+
+      <Separator className="mt-4 bg-stone-300" />
+
+      <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.2em] text-stone-500">
         Control de acceso
       </p>
       <h2
         id="titulo-acceso"
         className="mt-1 flex items-center gap-2 font-heading text-lg font-semibold text-stone-900"
       >
-        <KeyRound aria-hidden="true" className="size-4 text-stone-700" />
+        <KeyRound aria-hidden="true" className="size-4 text-cobre-sombra" />
         Panel del oficial de cumplimiento
       </h2>
       <p className="mt-2 text-sm text-stone-600">

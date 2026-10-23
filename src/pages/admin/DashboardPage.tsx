@@ -249,7 +249,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setFiltro('todas')}
-                className="font-mono text-[11px] uppercase tracking-wide text-stone-500 underline underline-offset-4 hover:text-stone-900"
+                className="foco-marca font-mono text-[11px] uppercase tracking-wide text-stone-500 underline underline-offset-4 hover:text-cobre-sombra"
               >
                 Ver todas
               </button>
@@ -424,7 +424,7 @@ function ChipResumen({
       type="button"
       aria-pressed={activo}
       onClick={onClick}
-      className="group flex min-h-9 items-baseline gap-2 rounded-2xl border border-stone-300 bg-white px-3 py-1.5 transition-colors hover:border-stone-900 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-stone-900/30 aria-pressed:border-stone-900 aria-pressed:bg-stone-900"
+      className="group flex min-h-9 items-baseline gap-2 rounded-2xl border border-stone-300 bg-white px-3 py-1.5 transition-colors hover:border-stone-900 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:border-stone-900 aria-pressed:bg-stone-900"
     >
       <span className="font-mono text-sm font-bold tabular-nums text-stone-900 group-aria-pressed:text-stone-50">
         {String(valor).padStart(2, '0')}
@@ -450,7 +450,7 @@ function SelloSeguridad() {
       aria-label="Garantías de seguridad activas"
       className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-2"
     >
-      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-stone-900">
+      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-cobre-sombra">
         <ShieldCheck aria-hidden="true" className="size-3.5" />
         Seguridad activa
       </span>

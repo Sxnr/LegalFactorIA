@@ -6,7 +6,7 @@ Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 
 |:--|:--|:--|:--|:--|:--|
 | 1 | Prototipo funcional | URL o entorno demostrable | ✅ | <https://legal-factor-ia.vercel.app> (portal) · [`/admin`](https://legal-factor-ia.vercel.app/admin) (panel, pide token) · [`/api/estado`](https://legalfactoria-api.onrender.com/api/estado) (versión desplegada) | Francisco |
 | 2 | Video demo | Máximo 5 minutos | ⏳ | _pendiente: enlace al video_ (dejar también en el README) | Francisco |
-| 3 | Deck de presentación | Máximo 10 láminas | ⏳ | _pendiente: enlace al deck final_ (el deck intermedio se retiró del repo el 23-10-2026: tenía cifras de tiempo). Sin cifras de tiempo; incluir la lámina de competencia y la cifra de mercado | Joaquín |
+| 3 | Deck de presentación | Máximo 10 láminas | ⏳ | `docs/presentacion_mvp.pdf` (+ su editable) · _pendiente de subir_. Sin cifras de tiempo y con el marco legal vigente (30 días corridos, multas en UTM); las versiones intermedias se retiraron del repo | Joaquín |
 | 4 | Arquitectura técnica | Diagrama, modelos, APIs, datos y dependencias | ✅ | [`docs/ARQUITECTURA.md`](../ARQUITECTURA.md) | Francisco |
 | 5 | Repositorio de código | README y licencias declaradas | ✅ | [README](../../README.md) · [LICENSE (MIT)](../../LICENSE) · §10 del README (uso de IA y licencias) | Francisco |
 | 6 | Declaración de uso de IA | Modelos, prompts, datasets y supervisión humana | ✅ | [`ESTANDAR_SOHO.md` §2](../ESTANDAR_SOHO.md) | Francisco |

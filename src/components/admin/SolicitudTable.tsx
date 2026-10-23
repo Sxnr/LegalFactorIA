@@ -81,7 +81,7 @@ export function SolicitudTable({
             <button
               type="button"
               onClick={onVerTodas}
-              className="font-medium text-stone-900 underline underline-offset-4 hover:no-underline"
+              className="foco-marca font-medium text-stone-900 underline underline-offset-4 hover:no-underline"
             >
               Ver todas
             </button>
@@ -92,7 +92,7 @@ export function SolicitudTable({
             La bandeja está vacía.{' '}
             <Link
               to="/"
-              className="font-medium text-stone-900 underline underline-offset-4 hover:no-underline"
+              className="foco-marca font-medium text-stone-900 underline underline-offset-4 hover:no-underline"
             >
               Registra una solicitud
             </Link>{' '}

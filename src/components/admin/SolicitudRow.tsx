@@ -134,7 +134,7 @@ export function SolicitudRow({ solicitud, enCurso, bloqueado, onCambio }: Props)
             aria-expanded={abierto}
             aria-controls={idDetalle}
             onClick={() => setAbierto((valor) => !valor)}
-            className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wide text-stone-500 underline-offset-2 transition-colors hover:text-stone-900 hover:underline"
+            className="foco-marca mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-wide text-stone-500 underline-offset-2 transition-colors hover:text-stone-900 hover:underline"
           >
             <ChevronDown
               aria-hidden="true"
