@@ -108,24 +108,21 @@ export default function SolicitudPage() {
 
   return (
     // Marco oscuro (--papel #1c1917) con la hoja clara del formulario encima.
-    // Las franjas ornamentales van en el flujo normal de la página, al ancho de
-    // la columna y completas (nunca fijas sobre el formulario). En móvil la
-    // superior se oculta para que el formulario quede arriba.
+    // Las franjas ornamentales (diseño de Joaquín) cruzan todo el ancho de la
+    // ventana, en el flujo normal y detrás del contenido (z-0): nunca fijas
+    // sobre el formulario. La imagen va centrada a su proporción real (el reloj
+    // se ve completo) y sus dos líneas se prolongan con CSS hasta los bordes. En móvil la superior se oculta para que el formulario quede arriba.
     <div className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-papel">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none mx-auto hidden w-full max-w-md px-4 pt-2 sm:block"
-      >
-        <img
-          src="/assets/franja-superior.webp"
-          alt=""
-          width={1344}
-          height={123}
-          className="block h-auto w-full"
-        />
-      </div>
+      <FranjaOrnamental
+        src="/assets/franja-superior.webp"
+        ancho={1344}
+        alto={123}
+        lineas={[21, 101]}
+        className="hidden [--franja-h:110px] sm:block [@media(max-height:820px)]:[--franja-h:90px]"
+      />
 
-      <div className="relative z-10 pb-4 sm:px-4 sm:pt-2">
+      {/* La tarjeta se monta levemente sobre el borde inferior de la franja. */}
+      <div className="relative z-10 sm:-mt-5 sm:px-4 sm:[@media(max-height:820px)]:-mt-7">
         <main className="mx-auto max-w-2xl bg-stone-50 px-4 py-5 shadow-xl ring-1 ring-stone-900/10 sm:rounded-3xl sm:px-8 sm:py-4">
         <header className="mb-4">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-stone-500">
@@ -314,20 +311,61 @@ export default function SolicitudPage() {
       </main>
       </div>
 
-      {/* Franja ornamental inferior: al final de la página (mt-auto), detrás
-          del contenido en el apilamiento y nunca fija sobre el formulario. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none relative z-0 mx-auto mt-auto w-full max-w-2xl px-4 pb-3 pt-2"
-      >
-        <img
-          src="/assets/franja-inferior.webp"
-          alt=""
-          width={1344}
-          height={86}
-          className="block h-auto w-full opacity-90"
-        />
-      </div>
+      {/* Franja ornamental inferior: a todo el ancho, justo después de la
+          tarjeta (no al fondo de la página) y detrás del contenido. */}
+      <FranjaOrnamental
+        src="/assets/franja-inferior.webp"
+        ancho={1344}
+        alto={86}
+        lineas={[2, 82]}
+        className="mt-8 opacity-90 [--franja-h:40px] sm:mt-10 sm:[--franja-h:72px]"
+      />
     </div>
   );
 }
+
+// Franja ornamental a todo el ancho sin deformar la imagen: la imagen va
+// centrada a su proporción real con alto --franja-h, y sus dos líneas
+// horizontales (filas `lineas` de la imagen original, 3 px de grosor) se
+// prolongan con CSS a cada lado hasta los bordes de la ventana. Decorativa.
+function FranjaOrnamental({
+  src,
+  ancho,
+  alto,
+  lineas,
+  className = '',
+}: {
+  src: string;
+  ancho: number;
+  alto: number;
+  lineas: [number, number];
+  className?: string;
+}) {
+  // Ancho que ocupa la imagen al alto --franja-h; las líneas cubren el resto.
+  const anchoImagen = `calc(var(--franja-h) * ${ancho} / ${alto})`;
+  const lados = `max(0px, calc(50% - ${anchoImagen} / 2))`;
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none relative z-0 h-(--franja-h) w-full overflow-hidden ${className}`}
+    >
+      {lineas.map((fila) =>
+        ['left-0', 'right-0'].map((lado) => (
+          <span
+            key={`${fila}-${lado}`}
+            className={`absolute ${lado} bg-[#c8ac95]/50`}
+            style={{ top: `${(fila / alto) * 100}%`, height: `${(3 / alto) * 100}%`, width: lados }}
+          />
+        )),
+      )}
+      <img
+        src={src}
+        alt=""
+        width={ancho}
+        height={alto}
+        className="absolute top-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2"
+      />
+    </div>
+  );
+}
+
