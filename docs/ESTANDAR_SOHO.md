@@ -1,6 +1,6 @@
 # Estándar SOHO · LegalFactorIA
 
-> Entregable del Estándar SOHO, actualizado el 20-10-2026 para la entrega final: checklist de IA
+> Entregable del Estándar SOHO, actualizado el 23-10-2026 para la entrega final: checklist de IA
 > responsable, declaración de uso de IA, arquitectura y plan a 90 días (Cupcake MVP). Complementa el
 > [README](../README.md) (producto), [SECURITY.md](../SECURITY.md) (seguridad) y
 > [ARQUITECTURA.md](ARQUITECTURA.md) (detalle técnico).
@@ -19,7 +19,7 @@
 | 6 | **Disponibilidad y abuso del modelo** | ✅ | Rate limit 10 req/60 s por IP → 429 con `Retry-After`; modelo de respaldo (`gemini-3.8-flash`) ante 429 o 503 y triaje manual si ambos fallan; espera máxima ~25 s (tests `TestModeloDeRespaldo`, `TestPresupuestoDeEspera`) |
 | 7 | **Validación estructural de la IA** (sin generación libre confiable) | ✅ | Salida estructurada JSON (`response_schema`) + Pydantic V2 + enums estrictos |
 | 8 | **Sin agencia excesiva:** la IA no ejecuta acciones | ✅ | Sin herramientas, sin envíos, sin persistencia propia; solo propone texto |
-| 9 | **Tests automatizados de seguridad** | ✅ | `backend/test_security_and_api.py` — 81 tests con el LLM simulado, sin cuota (21-10-2026) |
+| 9 | **Tests automatizados de seguridad** | ✅ | `backend/test_security_and_api.py` — 97 tests con el LLM simulado, sin cuota (23-10-2026) |
 | 10 | **Transparencia al ciudadano** | ✅ | Nota de minimización y de revisión humana visibles en el formulario público |
 | 11 | **Secretos fuera del código** | ✅ | `.env` git-ignored; plantilla limpia en `.env.example` |
 | 12 | **Identidad del oficial y auditoría** | 🟡 Parcial | Token compartido `X-Admin-Token` (sin `ADMIN_TOKEN` configurado responde `503`) en bandeja, decisión y reset; bitácora por solicitud (recepción, PII, modelo que hizo el triaje, aprobación, rechazo y reapertura, con fecha); acta inmutable (`409` al resolver de nuevo). Tests: `TestAuthOficial`, `TestEdicionYBitacora`. Falta: usuarios nominativos y auditoría persistente con firma (§4) |
@@ -110,9 +110,8 @@ reales) y **lanzamiento** (abrir el negocio).
 ### Días 0–30 · Piloto (validar la hipótesis con usuarios reales)
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
-  MVP actual (triaje IA en ~4 s por caso, medición interna: 3 llamadas reales a
-  `gemini-3.5-flash-lite` con texto sintético, 21-10-2026, 3,4–3,7 s; dato técnico, no se usa en
-  el pitch), con casos reales (sintéticos o des-anonimizados). El ahorro por caso se mide en el
+  MVP actual (latencia del triaje IA: 3,4–3,7 s (3 llamadas, 21-10-2026), medición interna con
+  `gemini-3.5-flash-lite` y texto sintético; dato técnico, no se usa en el pitch), con casos reales (sintéticos o des-anonimizados). El ahorro por caso se mide en el
   piloto, no está medido aún.
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.

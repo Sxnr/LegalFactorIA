@@ -18,7 +18,7 @@
 | Panel del Oficial (pide el token del Oficial) | <https://legal-factor-ia.vercel.app/admin> |
 | API (versión desplegada: `commit` y `rama`) | <https://legalfactoria-api.onrender.com/api/estado> |
 | Video demo (≤ 5 min) | _pendiente: enlace al video_ |
-| Deck del pitch | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) · _pendiente: enlace a la versión final_ |
+| Deck del pitch (≤ 10 láminas) | _pendiente: enlace al deck final_ |
 | Checklist de los 8 entregables SOHO | [`docs/entrega-final/ENTREGABLES.md`](docs/entrega-final/ENTREGABLES.md) |
 
 La API usa el plan gratuito de Render: la primera visita tras 15 min sin uso puede tardar hasta ~1 min en
@@ -85,7 +85,7 @@ Capturas a 1440×900 contra el backend local, con datos sintéticos.
 | ![Expediente de SOL-001 con el reclamo, la bitácora en hora de Chile y el borrador editado marcado como Modificado](docs/capturas/captura-04-expediente.png) | ![Resolución aprobada de SOL-001 con la bitácora completa y los botones Copiar acta y Descargar acta-SOL-001.txt](docs/capturas/captura-05-acta.png) | ![SOL-004 sin triaje IA: derecho Por clasificar, motivo para el Oficial y editor vacío para redactar la resolución](docs/capturas/captura-06-triaje-manual.png) |
 | borrador editable · "Restaurar borrador IA" | copiar o descargar `.txt` | si la IA no responde, decide el Oficial |
 
-La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacion_mvp.md) (Marp) con su export en [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf).
+El deck final del pitch se enlaza en la tabla de entrega al inicio de este README.
 
 ---
 
@@ -147,7 +147,7 @@ La presentación del pitch vive en [`docs/presentacion_mvp.md`](docs/presentacio
 * **Secretos:** `GOOGLE_API_KEY` y `ADMIN_TOKEN` viven solo en `backend/.env` (git-ignored) en local y en el dashboard de Render en producción; [`backend/.env.example`](backend/.env.example) es una plantilla sin credenciales.
 * **Human-in-the-loop por diseño:** no existe endpoint que haga visible al ciudadano un borrador de la IA; el estado legal de toda solicitud nueva es `Pendiente de aprobación humana`. Resolver una solicitud ya resuelta responde `409` (acta inmutable); reabrirla conserva el último borrador; cada paso queda en `frontend.bitacora`.
 * **Plazos por código, no por el LLM:** `plazos.py` calcula el vencimiento (30 días corridos desde la fecha de ingreso, en hora de Chile) y el artículo aplicable.
-* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **81 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
+* **Tests automatizados:** `python -m unittest test_security_and_api -v` corre **97 tests** con el LLM simulado (sin cuota): PII, inyección, HITL, plazos, bitácora, token del Oficial, CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
 
 ---
 
@@ -202,7 +202,7 @@ curl -s -X POST http://localhost:8000/api/analizar-arco \
   -d '{"texto":"Quiero saber qué datos tiene de mí mi banco y con quién los comparte."}'
 npm run typecheck && npm run build                                         # frontend: tipos y build
 
-# Suite del backend (LLM simulado, sin cuota): 81 tests
+# Suite del backend (LLM simulado, sin cuota): 97 tests
 cd backend && python -m unittest test_security_and_api -v
 ```
 
@@ -222,6 +222,7 @@ Fuente: [`backend/.env.example`](backend/.env.example) (local) y [`render.yaml`]
 | `DEMO_MODE` | `false` | `true` | habilita `POST /api/demo/reset` |
 | `PYTHON_VERSION` | — | `3.14.8` | versión de Python en Render |
 | `VITE_API_URL` (frontend) | `http://localhost:8000` por defecto | — (se configura en Vercel) | URL de la API; se lee al hacer el build |
+| `VITE_DEMO_MODE` (frontend) | sin definir | — (se configura en Vercel) | `true` muestra el botón "Reiniciar demo" en `/admin` (si el backend responde `404`, se oculta); se lee al hacer el build |
 
 ### 7.6 Despliegue (Render + Vercel)
 
@@ -232,7 +233,7 @@ Estado: **configurado, aún sin URL pública**.
 3. **Checks después del deploy, sin llamar al LLM:** `/health` responde · `/admin` carga directo · CORS acepta el dominio de Vercel · 4 `POST /api/demo/reset` seguidos desde una red → el 4.º da `429`, y desde otra red → `200` (límite por IP real).
 4. **Antes de presentar:** el plan gratuito de Render duerme el servicio tras 15 minutos sin tráfico y despertarlo toma cerca de un minuto; conviene abrir `/health` antes de la demo. Cada reinicio vuelve a las 3 semillas.
 
-Verificado en local: `pip install -r requirements.txt` en un venv limpio con Python 3.14.8, los 75 tests y el arranque con el comando de Render.
+Verificado en local: `pip install -r requirements.txt` en un venv limpio con Python 3.14.8, los 97 tests y el arranque con el comando de Render (re-verificado el 23-10-2026).
 
 ---
 
@@ -244,7 +245,8 @@ Verificado en local: `pip install -r requirements.txt` en un venv limpio con Pyt
 | `GET` | `/api/solicitudes` | `X-Admin-Token` | Bandeja del Oficial (semillas + creadas) con el bloque `frontend`, el plazo legal recalculado y la bitácora. `401` / `503`. |
 | `PATCH` | `/api/solicitudes/{id}/estado` | `X-Admin-Token` | `{"estado": "pendiente" \| "aprobada" \| "rechazada", "borrador_resolucion"?: "…"}`. `409` si ya estaba resuelta · `422` si el borrador no es válido o es un triaje manual sin resolución · `404`. |
 | `POST` | `/api/demo/reset` | `DEMO_MODE=true` + `X-Admin-Token` · 3 req/IP cada 60 s | Vuelve a las 3 semillas pendientes y reinicia los folios. `404` fuera de la demo. |
-| `GET` | `/health` | público | Healthcheck de infraestructura (`{"estado": "ok"}`). |
+| `GET` | `/health` | público | Healthcheck de infraestructura (`{"estado": "ok", …}`). |
+| `GET` | `/api/estado` | público | Igual que `/health`, con `commit` y `rama` desplegados (Render); es el que usa el frontend para despertar el servidor (los bloqueadores de anuncios cortan `/health`). |
 | `GET` | `/docs` · `/openapi.json` | público | Documentación interactiva (Swagger) y esquema OpenAPI. |
 
 Detalle de campos, códigos y reglas en [`docs/entrega-final/CONTRATO_API.md`](docs/entrega-final/CONTRATO_API.md).
@@ -264,14 +266,17 @@ Detalle de campos, códigos y reglas en [`docs/entrega-final/CONTRATO_API.md`](d
 │   ├── arco_service.py     #   prompt legal · anti-inyección · PII · respaldo · almacén · semillas
 │   ├── plazos.py           #   plazo legal de 30 días corridos (hora de Chile)
 │   ├── demo_mentoria.py    #   demo CLI para mentoría (llamadas reales)
-│   ├── test_security_and_api.py  # suite unittest (75 tests, LLM simulado)
+│   ├── test_security_and_api.py  # suite unittest (97 tests, LLM simulado)
 │   ├── requirements.txt    #   dependencias con versión fijada
 │   └── .env.example        #   plantilla de secretos (sin credenciales)
 ├── docs/
 │   ├── ARQUITECTURA.md     #   flujo, endpoints, modelos, datos y límites
-│   ├── ESTANDAR_SOHO.md    #   checklist responsable · uso de IA · plan 90 días
-│   ├── entrega-final/CONTRATO_API.md   # contrato front ↔ back
-│   └── presentacion_mvp.*  #   pitch (Marp md + pdf) · capturas/
+│   ├── ESTANDAR_SOHO.md    #   checklist responsable · uso de IA · plan 90 días · mercado · precio
+│   ├── entrega-final/
+│   │   ├── CONTRATO_API.md #   contrato front ↔ back
+│   │   └── ENTREGABLES.md  #   checklist de los 8 entregables SOHO
+│   └── capturas/           #   6 capturas 1440×900 de la app (§4)
+├── scripts/probar_local.sh # prueba de punta a punta sin llamadas a la IA
 ├── render.yaml             # despliegue del backend en Render
 ├── vercel.json             # despliegue del frontend en Vercel (rutas → index.html)
 ├── SECURITY.md             # modelo de amenazas, OWASP LLM, Ley 21.719
