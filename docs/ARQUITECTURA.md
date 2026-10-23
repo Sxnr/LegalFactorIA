@@ -1,7 +1,7 @@
 # Arquitectura · LegalFactorIA
 
-> Entregable 04 (Estándar SOHO). Describe el sistema tal como está en la rama `feat/backend-final` al
-> 20-10-2026: cada dato sale del código, de mediciones con fecha o de documentación oficial citada.
+> Entregable 04 (Estándar SOHO). Describe el sistema tal como está en la rama `feature/integracion-mvp` al
+> 23-10-2026: cada dato sale del código, de mediciones con fecha o de documentación oficial citada.
 > Contrato front ↔ back: [`entrega-final/CONTRATO_API.md`](entrega-final/CONTRATO_API.md). Seguridad:
 > [`../SECURITY.md`](../SECURITY.md).
 
@@ -89,7 +89,8 @@ sequenceDiagram
 | `GET` | `/api/solicitudes` | `X-Admin-Token` | `200` bandeja · `401` token ausente o incorrecto · `503` servidor sin `ADMIN_TOKEN` |
 | `PATCH` | `/api/solicitudes/{id}/estado` | `X-Admin-Token` | `200` · `401`/`503` · `404` · `409` ya resuelta · `422` borrador inválido o triaje manual sin resolución |
 | `POST` | `/api/demo/reset` | `DEMO_MODE=true` + `X-Admin-Token` · 3 req/IP cada 60 s | `200` · `404` fuera de demo · `401`/`503` · `429` |
-| `GET` | `/health` | público | `200` |
+| `GET` | `/health` | público | `200` · `{estado, servicio, version, commit, rama}` |
+| `GET` | `/api/estado` | público | `200` · lo mismo que `/health`; lo usa el frontend (los bloqueadores cortan `/health`) |
 | `GET` | `/docs` · `/openapi.json` | público | Swagger y esquema OpenAPI |
 
 Todas las respuestas llevan cabeceras de seguridad; bajo `/api/*` además `Content-Security-Policy:
@@ -155,7 +156,7 @@ Vite en localhost fuera de producción), sin credenciales.
 | **Rate limit evadible** | Detrás del proxy de Render se usa la primera IP de `X-Forwarded-For`, que un cliente puede falsificar (verificado en local). | Límite en el borde de la red en el plan a 90 días. |
 | **Cobertura del clasificador** | Clasifica 5 derechos; bloqueo (art. 8 ter) y decisiones automatizadas (art. 8 bis) no se clasifican aparte. | Ampliar el esquema cuando se valide con usuarios. |
 | **Integración del frontend** | El frontend aún no envía `X-Admin-Token` ni maneja `triajeManual` / `tipoDerecho: null`. | Pendiente en la rama del frontend. |
-| **Pruebas** | 75 tests automáticos con el LLM simulado; no hay pruebas automáticas contra el modelo real (por cuota). | Verificación manual con llamadas reales solo cuando se decide gastar cuota. |
+| **Pruebas** | 97 tests automáticos con el LLM simulado; no hay pruebas automáticas contra el modelo real (por cuota). | Verificación manual con llamadas reales solo cuando se decide gastar cuota. |
 
 Fuentes: términos de la API de Gemini (`ai.google.dev/gemini-api/terms`), documentación de Render
 (`render.com/docs/free`, `render.com/docs/python-version`), consultados el 20-10-2026.

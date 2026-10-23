@@ -112,6 +112,7 @@ Misma respuesta en ambos: `{ "estado": "ok", "servicio": "legalfactoria-api", "v
 | `DEMO_MODE` | backend | `false` | **en cada request** | habilita `/api/demo/reset` |
 | `ENTORNO` | backend | `desarrollo` | al arrancar | `produccion` desactiva el regex CORS de localhost |
 | `VITE_API_URL` | front | `http://localhost:8000` | en el build | existente; cambiarla exige redeploy |
+| `VITE_DEMO_MODE` | front | sin definir | en el build | `true` muestra "Reiniciar demo" en `/admin`; se oculta si `POST /api/demo/reset` responde `404` |
 
 Deploy (detalle en `PLAN.md` F5): Render arranca con
 `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` en **un solo proceso**,

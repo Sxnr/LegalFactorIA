@@ -16,7 +16,7 @@ services:
     envVars:
       # Versión completa (Render la exige así en PYTHON_VERSION). Es la versión por defecto de Render
       # para servicios creados desde el 2026-10-12 (render.com/docs/python-version, consultado el 2026-10-20)
-      # y la misma con la que se verificó requirements.txt + los 75 tests en un venv limpio.
+      # y la misma con la que se verificó requirements.txt + los 97 tests en un venv limpio (23-10-2026).
       - key: PYTHON_VERSION
         value: "3.14.8"
       - key: ENTORNO
