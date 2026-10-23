@@ -25,3 +25,12 @@ Thumbs.db
 *.log
 .vscode/
 .idea/
+
+# Vite cache
+.vite/
+
+# Configuración local de Claude Code (no se versiona). Anclado a la raíz para no
+# afectar .agents/skills/interface-design/.claude/, que sí es parte del repo.
+/.claude/
+/CLAUDE.md
+/docs/entrega-final/PLAN.md

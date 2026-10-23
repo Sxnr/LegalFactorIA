@@ -53,7 +53,7 @@ auditoría inmutable y WAF.
    un reintento con nota de seguridad; si persiste, **rechazo** (502) en lugar
    de persistir contenido comprometido.
 
-### 3.2 Minimización de PII (Ley 21.719, principio de minimización)
+### 3.2 Minimización de PII (principio de proporcionalidad, art. 3 c, Ley 19.628 modificada por la Ley 21.719)
 
 `sanitizar_pii()` enmascara antes de viajar al LLM:
 
@@ -92,10 +92,44 @@ auditoría inmutable y WAF.
 | Control | Detalle |
 |:--|:--|
 | Cabeceras | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` bajo `/api/*` (JSON: no embebible ni ejecutable). |
-| CORS | Orígenes acotados a `localhost/127.0.0.1` (desarrollo). |
+| CORS | Lista blanca `FRONTEND_ORIGIN`; en desarrollo se suman los orígenes de Vite en localhost, en producción no. Sin credenciales; métodos `GET`/`POST`/`PATCH` y headers `Content-Type`/`X-Admin-Token`. |
 | Healthcheck | `GET /health` sin autenticación y sin datos sensibles. |
 | Secretos | `GOOGLE_API_KEY` solo en `backend/.env` (git-ignored); `.env.example` sin credenciales; la clave no se loguea ni se envía al frontend. |
 | Validación | Pydantic V2 en requests, responses y salida del LLM (`response_schema`). |
+
+### 3.6 Disponibilidad del LLM con cuota gratuita
+
+El proyecto usa el plan gratuito de la API de Gemini y su cuota es escasa: en una medición del 20-10-2026,
+6 de 16 llamadas recibieron `429 RESOURCE_EXHAUSTED` y una `503 UNAVAILABLE`. Mitigación:
+
+1. **Modelo de respaldo.** Si el modelo principal (`GOOGLE_GENAI_MODEL`, `gemini-3.5-flash-lite`) responde 429
+   (sin cuota) o 503 (sobrecarga), o no responde en 8 s, la API reintenta **de inmediato** con `GOOGLE_GENAI_MODEL_FALLBACK`
+   (`gemini-3.8-flash`, razonamiento `low`), que tiene cuota propia. La bitácora registra qué modelo hizo el triaje.
+   Medición del 21-10-2026 del principal: 8 de 8 llamadas correctas (clasificación, "30 días corridos", multas en
+   UTM y, en el caso de datos de salud cedidos sin consentimiento, prioridad Alta e infracción gravísima por el
+   art. 34 quáter). La medición técnica de latencia está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) §7.
+2. **Triaje manual garantizado.** Si ambos modelos fallan o se agota el presupuesto de ~25 s, la solicitud entra
+   igual: `pendiente`, marcada `triajeManual`, para que el Oficial la clasifique y redacte la resolución. Ninguna
+   solicitud se pierde y el ciudadano nunca recibe un 5xx.
+3. **Keys separadas para desarrollo y demo.** El desarrollo y los tests no consumen la cuota de la demo: los tests
+   usan el LLM simulado y no se hacen llamadas reales fuera de la demo. La cuota de la API de Gemini se aplica por
+   **proyecto** de Google, no por key: la key de la demo debe pertenecer a un proyecto distinto del de desarrollo.
+
+Riesgo residual: si ambos modelos se quedan sin cuota durante la demo, las solicitudes entran en triaje manual
+(el flujo funciona, pero sin borrador de la IA).
+
+### 3.7 Despliegue (Render + Vercel)
+
+* **Un solo proceso.** La API corre sin `--workers`: la bandeja y los limitadores viven en memoria.
+* **IP real detrás del proxy.** uvicorn arranca con `--proxy-headers --forwarded-allow-ips="*"` porque el proxy de
+  Render no es `127.0.0.1`; sin eso, todas las peticiones traerían la IP del proxy y el límite de tasa sería global.
+  **Riesgo residual:** con `"*"`, uvicorn toma la primera IP de `X-Forwarded-For`, que un cliente puede falsificar
+  para obtener un cupo nuevo en cada petición (verificado en local: dos valores distintos de `X-Forwarded-For`
+  reciben cupos independientes). El límite frena el abuso casual, no a un atacante decidido; la mitigación de fondo
+  (límite en el borde de la red) queda en el plan a 90 días.
+* **Secretos.** `GOOGLE_API_KEY`, `ADMIN_TOKEN` y `FRONTEND_ORIGIN` se cargan en el dashboard de Render
+  (`sync: false` en `render.yaml`), nunca en el repositorio.
+* **CORS en producción.** `ENTORNO=produccion` deja solo los orígenes de `FRONTEND_ORIGIN` (la URL de Vercel).
 
 ---
 
@@ -103,10 +137,10 @@ auditoría inmutable y WAF.
 
 | Principio legal | Implementación |
 |:--|:--|
-| **Minimización** (art. 3.º) | PII enmascarada antes del subprocesador (§3.2); el sistema pide solo un campo de texto libre. |
+| **Proporcionalidad / minimización** (art. 3 c) | PII enmascarada antes del subprocesador (§3.2); el sistema pide solo un campo de texto libre. |
 | **Finalidad y transparencia** | El portal explica al ciudadano que su texto será triado con apoyo de IA y revisado por una persona; la nota de minimización es visible en el formulario. |
-| **Seguridad / medidas técnicas** (art. 10) | Controles de §3 (inyección, rate limit, cabeceras, validación). |
-| **Derechos ARCO+** | El clasificador cubre Acceso, Rectificación, Cancelación, Oposición y Portabilidad con sus plazos (2 días hábiles: acceso/rectificación/oposición; 10 días: portabilidad y plazo general). |
+| **Seguridad / medidas técnicas** (art. 3 f y art. 14 quinquies) | Controles de §3 (inyección, rate limit, cabeceras, validación). |
+| **Derechos ARCO+** | El clasificador cubre Acceso (art. 5), Rectificación (art. 6), Cancelación o supresión (art. 7), Oposición (art. 8) y Portabilidad (art. 9) de la Ley 19.628 modificada por la Ley 21.719, con un plazo de respuesta de 30 días corridos desde la fecha de ingreso, prorrogable una vez por otros 30 (art. 11). |
 | **Responsabilidad / auditoría** | Toda resolución requiere aprobación humana explícita; el estado legal registra quién (la empresa) aprobó o rechazó. |
 
 > El sistema es una **herramienta de apoyo al cumplimiento**, no un sustituto
@@ -125,7 +159,7 @@ Atenderemos el reporte en un plazo máximo de **5 días hábiles**.
 
 ## 6. Verificación automática
 
-La suite `backend/test_security_and_api.py` (22 tests, sin LLM real ni cuota)
+La suite `backend/test_security_and_api.py` (97 tests, sin LLM real ni cuota)
 fuerza estos controles en cada corrida:
 
 ```bash

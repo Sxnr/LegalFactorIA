@@ -3,7 +3,7 @@
 // feedback final. El borrador de la IA NO se muestra: la IA nunca le responde
 // al ciudadano (human-in-the-loop, README §1).
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LoaderCircle, Lock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,10 +19,18 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { AcuseRecibo } from '@/components/public/AcuseRecibo';
 import { DerechoBadge } from '@/components/shared/DerechoBadge';
-import { analizarSolicitud } from '@/lib/api';
+import {
+  ErrorConexion,
+  analizarSolicitud,
+  despertarServidor,
+  esperarServidor,
+} from '@/lib/api';
 import type { Solicitud, TipoDerecho } from '@/lib/types';
 
 const MINIMO_CARACTERES = 10;
+// La IA suele responder en pocos segundos (medición en docs/ARQUITECTURA.md); pasado este umbral se avisa que la
+// espera puede llegar a ~25 s, el máximo antes de registrar sin triaje automático.
+const AVISO_ESPERA_MS = 6000;
 
 const DERECHOS: TipoDerecho[] = [
   'acceso',
@@ -37,21 +45,57 @@ export default function SolicitudPage() {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Solicitud | null>(null);
+  const [demorado, setDemorado] = useState(false);
+  // El servidor puede estar despertando (Render gratuito: hasta ~1 min).
+  const [conectando, setConectando] = useState(false);
+  const [sinConexion, setSinConexion] = useState(false);
+  const cancelacion = useRef(new AbortController());
+  const analizando = cargando && !conectando;
 
-  async function enviar(evento: FormEvent) {
-    evento.preventDefault();
+  useEffect(() => {
+    despertarServidor(); // el ciudadano escribe mientras el backend arranca
+    const controlador = cancelacion.current;
+    return () => controlador.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!analizando) return;
+    const temporizador = window.setTimeout(() => setDemorado(true), AVISO_ESPERA_MS);
+    return () => {
+      window.clearTimeout(temporizador);
+      setDemorado(false);
+    };
+  }, [analizando]);
+
+  async function presentar() {
     const limpio = texto.trim();
     if (limpio.length < MINIMO_CARACTERES || cargando) return;
     setCargando(true);
     setError(null);
+    setSinConexion(false);
     setResultado(null);
     try {
+      const espera = await esperarServidor(() => setConectando(true), cancelacion.current.signal);
+      setConectando(false);
+      if (espera === 'agotado') {
+        setSinConexion(true);
+        return;
+      }
+      // 'listo', o 'rechazado' (un bloqueador o la red cortó la comprobación
+      // previa): se intenta el envío igual; si tampoco llega, se avisa abajo.
       setResultado(await analizarSolicitud(limpio));
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : 'Error inesperado.');
+      if (exc instanceof ErrorConexion) setSinConexion(true);
+      else setError(exc instanceof Error ? exc.message : 'Error inesperado.');
     } finally {
+      setConectando(false);
       setCargando(false);
     }
+  }
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    void presentar();
   }
 
   function reiniciar() {
@@ -73,8 +117,10 @@ export default function SolicitudPage() {
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-stone-600">
           Ejerce tus derechos de Acceso, Rectificación, Cancelación, Oposición o
-          Portabilidad bajo la Ley 21.719. Describe tu caso con tus palabras: el
-          equipo jurídico revisa cada solicitud de forma personalizada.
+          Portabilidad (arts. 5 a 9 de la Ley 19.628, modificada por la Ley 21.719,
+          vigente desde el 1 de diciembre de 2026). Describe tu caso con tus
+          palabras: el equipo jurídico revisa cada solicitud y responde dentro de
+          30 días corridos desde su ingreso (art. 11).
         </p>
       </header>
 
@@ -108,8 +154,7 @@ export default function SolicitudPage() {
               Describa su solicitud
             </CardTitle>
             <CardDescription className="text-stone-500">
-              Un solo campo, sin formularios extensos. Todo lo demás lo resuelve
-              el equipo jurídico.
+              Rellene a continuación su solicitud e inquietudes.<br />Todo lo demás lo resuelve el equipo jurídico.
             </CardDescription>
             <CardAction>
               <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
@@ -158,7 +203,7 @@ export default function SolicitudPage() {
                     className="font-mono text-[11px] text-stone-500"
                   >
                     {faltantes > 0
-                      ? `+${faltantes} para el mínimo`
+                      ? `+${faltantes} caracteres para el mínimo`
                       : `${texto.trim().length} caracteres`}
                   </p>
                 </div>
@@ -204,8 +249,34 @@ export default function SolicitudPage() {
             aria-hidden="true"
             className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-stone-900"
           />
-          Clasificando tu solicitud bajo la Ley 21.719…
+          {conectando
+            ? 'Conectando con el servidor… (puede tardar hasta un minuto la primera vez)'
+            : demorado
+            ? 'Está tardando más de lo habitual. Puede demorar hasta 25 segundos; tu solicitud no se pierde, no cierres esta página.'
+            : 'Registrando y clasificando tu solicitud…'}
         </p>
+      )}
+
+      {sinConexion && !cargando && (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-3 text-sm text-stone-700"
+        >
+          <p>
+            <span className="font-semibold text-stone-900">
+              No pudimos conectar con el servidor.
+            </span>{' '}
+            Tu texto sigue aquí; vuelve a intentarlo en unos momentos.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void presentar()}
+            className="border-stone-300 bg-white text-stone-900 hover:bg-stone-100"
+          >
+            Reintentar
+          </Button>
+        </div>
       )}
 
       {error && (
