@@ -12,6 +12,17 @@
 
 > **MVP en operación.** Portal ciudadano en `/` · Panel del Oficial de Cumplimiento en `/admin` · la IA **nunca** responde al ciudadano: clasifica, resume y redacta; una persona aprueba con un clic.
 
+| Entrega | Enlace |
+|:--|:--|
+| Aplicación pública (portal ciudadano) | <https://legal-factor-ia.vercel.app> |
+| Panel del Oficial (pide el token del Oficial) | <https://legal-factor-ia.vercel.app/admin> |
+| API (versión desplegada: `commit` y `rama`) | <https://legalfactoria-api.onrender.com/api/estado> |
+| Video demo (≤ 5 min) | _pendiente: enlace al video_ |
+| Deck del pitch | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) · _pendiente: enlace a la versión final_ |
+
+La API usa el plan gratuito de Render: la primera visita tras 15 min sin uso puede tardar hasta ~1 min en
+despertar (la aplicación lo avisa y reintenta). Datos 100 % sintéticos.
+
 ---
 
 ## 1. Problema: la Ley 21.719 pone relojes y multas

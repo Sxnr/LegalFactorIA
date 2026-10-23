@@ -79,7 +79,10 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 
 ## 4. Plan a 90 días (Cupcake MVP)
 
-### Días 0–30 · Validar el cupcake (adquisición y confianza)
+Tres etapas: **piloto** (validar con usuarios reales), **producción** (endurecer para datos
+reales) y **lanzamiento** (abrir el negocio).
+
+### Días 0–30 · Piloto (validar la hipótesis con usuarios reales)
 
 * Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
   MVP actual (triaje IA en ~4 s por caso, medición interna: 3 llamadas reales a
@@ -95,9 +98,13 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
   respaldo y triaje manual (checklist §1, filas 6 y 12).
 * **Técnico — requisito antes de cualquier piloto con datos reales:** plan de la
   API con términos de privacidad de pago; en el plan gratuito no se deben enviar
-  datos personales (checklist §1, fila 13).
+  datos personales (checklist §1, fila 13). Costo medido: **≈ US$0,0015 por
+  solicitud** (1.815 tokens de entrada y 399 de salida con `gemini-3.5-flash-lite`,
+  1 llamada real del 22-10-2026; precio Standard US$0,30 / US$2,50 por millón de
+  tokens de entrada / salida, página oficial de precios de la API de Gemini
+  consultada el 22-10-2026): ≈ US$1,5 por cada 1.000 solicitudes.
 
-### Días 31–60 · Endurecer (confiabilidad y cumplimiento)
+### Días 31–60 · Producción (confiabilidad y cumplimiento para datos reales)
 
 * **Persistencia:** PostgreSQL con SQLAlchemy; migraciones; borrado/expiración
   definidos (retención mínima por finalidad). Hoy el almacén vive en memoria y
@@ -114,7 +121,11 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 * **Flujo de prórroga (Art. 11):** registrar la prórroga única de 30 días
   corridos con su motivo y la comunicación al titular; `plazos.py` hoy calcula
   solo el plazo inicial.
-* **Observabilidad:** `/health` extendido, logs estructurados sin PII,
+* **Modelo de respaldo ligero:** reemplazar `gemini-3.8-flash` (mediana 17,1 s) por
+  otro modelo ligero con cuota propia, verificado en el catálogo de la key, para
+  que el respaldo alcance a responder en los ~17 s que le quedan
+  ([ARQUITECTURA.md §7](ARQUITECTURA.md)).
+* **Observabilidad:** `/api/estado` ya informa el commit desplegado; faltan logs estructurados sin PII,
   alertas de rate-limit, de respuestas 429 del modelo y de solicitudes en
   triaje manual.
 * **Calidad del modelo:** set de 50 casos de prueba ciega; medir acierto de
@@ -122,7 +133,7 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
   (formalidad, ortografía, extensión) para medir el riesgo de la fila 14;
   ajustar prompt con evidencia.
 
-### Días 61–90 · Escalar el negocio (multi-tenant y canal)
+### Días 61–90 · Lanzamiento (multi-tenant, canal y primeros clientes)
 
 * Multi-tenant (una instancia por empresa, datos aislados por esquema).
 * Canal de ingreso alternativo: casilla de correo que alimenta el portal
@@ -138,3 +149,12 @@ Oficial de Cumplimiento ◀──tabla de expedientes── Almacén en memoria 
 en aprobar con un clic un triaje hecho por IA, y la empresa mide el ahorro en
 horas-hombre legales por mes.
 <!-- Joaquín: completar (hipótesis, métricas de éxito y dueño del problema) -->
+
+---
+
+## 5. Competencia (preliminar · a verificar)
+
+> **A verificar:** tabla preliminar del equipo, aún sin contrastar con fuentes. No usar en el
+> pitch como dato confirmado hasta revisar cada fila (sitio oficial del producto, fecha de consulta).
+
+<!-- Pegar aquí la tabla preliminar de competencia (pendiente: no llegó en el mensaje). -->
