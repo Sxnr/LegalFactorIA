@@ -3,7 +3,7 @@
 // feedback final. El borrador de la IA NO se muestra: la IA nunca le responde
 // al ciudadano (human-in-the-loop, README §1).
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { LoaderCircle, Lock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -108,24 +108,23 @@ export default function SolicitudPage() {
 
   return (
     // Marco oscuro (--papel #1c1917) con la hoja clara del formulario encima.
-    // Las franjas ornamentales van en el flujo normal de la página, al ancho de
-    // la columna y completas (nunca fijas sobre el formulario). En móvil la
-    // superior se oculta para que el formulario quede arriba.
+    // Las franjas ornamentales (diseño de Joaquín) cruzan todo el ancho de la
+    // ventana, en el flujo normal y detrás del contenido (z-0): nunca fijas
+    // sobre el formulario. La imagen va centrada a su proporción real (el reloj
+    // se ve completo) y sus dos líneas se prolongan con CSS hasta los bordes. En móvil la superior se oculta para que el formulario quede arriba.
     <div className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-papel">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none mx-auto hidden w-full max-w-md px-4 pt-2 sm:block"
-      >
-        <img
-          src="/assets/franja-superior.webp"
-          alt=""
-          width={1344}
-          height={123}
-          className="block h-auto w-full"
-        />
-      </div>
+      <FranjaOrnamental
+        src="/assets/franja-superior.webp"
+        ancho={1344}
+        alto={123}
+        lineas={[21, 101]}
+        altoMin={90}
+        altoMax={130}
+        className="franja-compacta hidden sm:block"
+      />
 
-      <div className="relative z-10 pb-4 sm:px-4 sm:pt-2">
+      {/* La tarjeta se monta levemente sobre el borde inferior de la franja. */}
+      <div className="relative z-10 sm:-mt-5 sm:px-4 sm:[@media(max-height:820px)]:-mt-7">
         <main className="mx-auto max-w-2xl bg-stone-50 px-4 py-5 shadow-xl ring-1 ring-stone-900/10 sm:rounded-3xl sm:px-8 sm:py-4">
         <header className="mb-4">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-stone-500">
@@ -314,20 +313,83 @@ export default function SolicitudPage() {
       </main>
       </div>
 
-      {/* Franja ornamental inferior: al final de la página (mt-auto), detrás
-          del contenido en el apilamiento y nunca fija sobre el formulario. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none relative z-0 mx-auto mt-auto w-full max-w-2xl px-4 pb-3 pt-2"
-      >
-        <img
-          src="/assets/franja-inferior.webp"
-          alt=""
-          width={1344}
-          height={86}
-          className="block h-auto w-full opacity-90"
-        />
-      </div>
+      {/* Franja ornamental inferior: a todo el ancho, justo después de la
+          tarjeta (no al fondo de la página) y detrás del contenido. */}
+      <FranjaOrnamental
+        src="/assets/franja-inferior.webp"
+        ancho={1344}
+        alto={86}
+        lineas={[2, 82]}
+        altoMin={40}
+        altoMax={96}
+        className="mt-8 opacity-90 sm:mt-10"
+      />
+    </div>
+  );
+}
+
+// Franja ornamental a todo el ancho sin deformar la imagen. La imagen escala con
+// el ancho de la ventana (alto = 100vw × proporción, acotado entre altoMin y
+// altoMax: el reloj siempre completo) y sus extremos se desvanecen con
+// mask-image (12 % por lado). Sus dos líneas horizontales (filas `lineas` de la
+// imagen, 3 px de grosor) se prolongan con CSS hasta los bordes y, dentro de la
+// zona de fundido, se desvanecen al revés, para que el trazo no se corte ni se
+// duplique. Decorativa (aria-hidden).
+const FUNDIDO = 0.12;
+
+function FranjaOrnamental({
+  src,
+  ancho,
+  alto,
+  lineas,
+  altoMin,
+  altoMax,
+  className = '',
+}: {
+  src: string;
+  ancho: number;
+  alto: number;
+  lineas: [number, number];
+  altoMin: number;
+  altoMax: number;
+  className?: string;
+}) {
+  const anchoImagen = `calc(var(--franja-h) * ${ancho} / ${alto})`;
+  const fundido = `calc(${anchoImagen} * ${FUNDIDO})`;
+  // Cada línea lateral llega hasta el borde de la imagen más la zona de fundido.
+  const largoLinea = `max(0px, calc(50% - ${anchoImagen} / 2 + ${fundido}))`;
+  const variables = {
+    '--franja-min': `${altoMin}px`,
+    '--franja-max': `${altoMax}px`,
+    '--franja-proporcion': `${alto / ancho}`,
+  } as CSSProperties;
+  return (
+    <div
+      aria-hidden="true"
+      style={variables}
+      className={`franja pointer-events-none relative z-0 h-(--franja-h) w-full overflow-hidden ${className}`}
+    >
+      {lineas.map((fila) =>
+        (['izquierda', 'derecha'] as const).map((lado) => (
+          <span
+            key={`${fila}-${lado}`}
+            className={`absolute ${lado === 'izquierda' ? 'left-0' : 'right-0'}`}
+            style={{
+              top: `${(fila / alto) * 100}%`,
+              height: `${(3 / alto) * 100}%`,
+              width: largoLinea,
+              background: `linear-gradient(to ${lado === 'izquierda' ? 'right' : 'left'}, rgb(200 172 149 / 0.5) calc(100% - ${fundido}), transparent 100%)`,
+            }}
+          />
+        )),
+      )}
+      <img
+        src={src}
+        alt=""
+        width={ancho}
+        height={alto}
+        className="absolute top-0 left-1/2 h-full w-auto max-w-none -translate-x-1/2 [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]"
+      />
     </div>
   );
 }
