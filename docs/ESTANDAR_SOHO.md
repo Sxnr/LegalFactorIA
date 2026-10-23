@@ -25,7 +25,7 @@
 | 12 | **Identidad del oficial y auditoría** | 🟡 Parcial | Token compartido `X-Admin-Token` (sin `ADMIN_TOKEN` configurado responde `503`) en bandeja, decisión y reset; bitácora por solicitud (recepción, PII, modelo que hizo el triaje, aprobación, rechazo y reapertura, con fecha); acta inmutable (`409` al resolver de nuevo). Tests: `TestAuthOficial`, `TestEdicionYBitacora`. Falta: usuarios nominativos y auditoría persistente con firma (§4) |
 | 13 | **Privacidad frente al proveedor del modelo** | ✅ MVP · 🔜 producción | En el plan gratuito de la API de Gemini, Google usa el contenido enviado y las respuestas para mejorar sus productos, revisores humanos pueden leerlos y los términos piden no enviar información personal ([términos de la API de Gemini](https://ai.google.dev/gemini-api/terms), sección *Unpaid Services*, consultados el 20-10-2026). Por eso: (a) `sanitizar_pii()` enmascara RUT, correo y móvil antes de enviar el texto; (b) el MVP usa solo datos sintéticos. Producción con datos reales: plan de la API con términos de privacidad de pago (§4) |
 | 14 | **Sesgo y variación del criterio de la IA** | 🟡 Riesgo identificado, no medido | Riesgos: la urgencia que asigna el modelo puede variar según cómo escribe el ciudadano (formalidad, ortografía, extensión), lo que no se ha medido; el sistema solo se ha probado con textos en español; el criterio también varía entre modelos (20-10-2026: ante el mismo caso de datos de salud, `gemini-3.8-flash` lo calificó como infracción gravísima y `gemini-3.5-flash-lite` como grave; tras explicitar en el prompt que el art. 34 quáter prevalece, el ligero acertó 4 de 4 el 21-10-2026, y 2 de 2 con casos de salud redactados con otro vocabulario, ; su justificación repetía el ejemplo del prompt, que se reemplazó por la instrucción de citar los hechos del caso —qué dato, quién lo difundió y a quién—, verificada con 1 llamada). Mitigaciones existentes: revisión humana obligatoria antes de toda resolución (`schemas.ESTADO_HUMANO`, `PATCH …/estado`); el plazo legal lo calcula el código y no depende de la redacción (`plazos.py`); la bitácora registra qué modelo respondió; cada aprobación registra `editadoPorOficial`, base de la métrica de % de borradores aprobados sin edición, visible en el panel ("Aprobadas sin edición") |
-| 15 | **Accesibilidad** | 🟡 Parcial (solo lo verificable en el código, 21-10-2026) | **Estructura y etiquetas:** `index.html` declara `lang="es"`; el reclamo y el token del Oficial tienen `<Label htmlFor>`; el reclamo y el editor de la resolución enlazan su ayuda o contador con `aria-describedby`; el editor marca `aria-invalid` solo cuando hay texto fuera de 50–4.000 caracteres; la bitácora usa `<time dateTime>`. **Estado y avisos:** los avisos usan `role="status"` / `role="alert"` y el acuse `aria-live`; los botones que guardan marcan `aria-busy`; la fila expandible usa `aria-expanded` + `aria-controls`; los chips-filtro son `<button>` con `aria-pressed`. **Sin depender del color:** urgencia con color + ícono + texto y `aria-label`; el semáforo de plazo dice en texto los días restantes o "vencido". **Teclado y foco:** controles nativos (`<button>`, `<textarea>`, `<input>`); foco visible (`focus-visible`) en los componentes de `src/components/ui/` y en los chips; "Redactar resolución" lleva el foco al editor. **Pantallas chicas:** bajo 768 px las filas de la bandeja se apilan (`max-md:`) y la acción queda visible. **Pendiente:** respeto de `prefers-reduced-motion` (hay animaciones de giro en los indicadores de carga), medición de contraste y prueba con lector de pantalla. |
+| 15 | **Accesibilidad** | 🟡 Parcial (solo lo verificable en el código, 21-10-2026) | **Estructura y etiquetas:** `index.html` declara `lang="es"`; el reclamo y el token del Oficial tienen `<Label htmlFor>`; el reclamo y el editor de la resolución enlazan su ayuda o contador con `aria-describedby`; el editor marca `aria-invalid` solo cuando hay texto fuera de 50–4.000 caracteres; la bitácora usa `<time dateTime>`. **Estado y avisos:** los avisos usan `role="status"` / `role="alert"` y el acuse `aria-live`; los botones que guardan marcan `aria-busy`; la fila expandible usa `aria-expanded` + `aria-controls`; los chips-filtro son `<button>` con `aria-pressed`. **Sin depender del color:** urgencia con color + ícono + texto y `aria-label`; el semáforo de plazo dice en texto los días restantes o "vencido". **Teclado y foco:** controles nativos (`<button>`, `<textarea>`, `<input>`); foco visible (`focus-visible`) en los componentes de `src/components/ui/` y en los chips; "Redactar resolución" lleva el foco al editor. **Pantallas chicas:** bajo 768 px las filas de la bandeja se apilan (`max-md:`) y la acción queda visible. **Pendiente de verificación:** respeto de `prefers-reduced-motion` (hay animaciones de giro en los indicadores de carga), medición de contraste y prueba con lector de pantalla. |
 
 ---
 
@@ -117,7 +117,10 @@ reales) y **lanzamiento** (abrir el negocio).
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.
 * Documentar lecciones de UX del oficial (¿qué campos faltan en la tabla?).
-  <!-- Joaquín: completar (piloto, métricas, dueño del problema) -->
+  Hipótesis, dueño del problema y métricas: ver el inicio de esta sección.
+* **Negocio:** landing para captar interesados (empresas medianas con muchos datos
+  de clientes); incentivos de lanzamiento para los primeros clientes (período gratis
+  o descuento); validar el precio hipotético de §6 en las conversaciones del piloto.
 * **Técnico — hecho en el MVP (20-10-2026):** token del Oficial, bitácora por
   solicitud, acta inmutable (`409`), plazo legal calculado por código, modelo de
   respaldo y triaje manual (checklist §1, filas 6 y 12).
@@ -168,12 +171,16 @@ reales) y **lanzamiento** (abrir el negocio).
   recurrentes objetivo: 2 clientes pagos.
 * Evaluar certificaciones y alineaciones (p. ej. ISO 27001, SOC 2) solo si
   el pipeline de ventas lo exige.
-  <!-- Joaquín: completar (negocio: precios, clientes, certificaciones) -->
+* **Negocio:** planes y precios de §6 ajustados con lo aprendido en el piloto;
+  incentivos de lanzamiento (período gratis o descuento a los primeros clientes);
+  alianzas a explorar para llegar a empresas medianas: Cámara de Comercio y
+  BancoEstado.
 
-**Hipótesis central a validar en 90 días:** un Oficial de Cumplimiento confía
-en aprobar con un clic un triaje hecho por IA, y la empresa mide el ahorro en
-horas-hombre legales por mes.
-<!-- Joaquín: completar (hipótesis, métricas de éxito y dueño del problema) -->
+**Hipótesis central a validar en 90 días:** el encargado de datos de una empresa
+mediana confía en firmar (con o sin edición) la resolución que propone la IA, y la
+empresa paga por responder todas las solicitudes a tiempo y con evidencia ante la
+Agencia. Métricas de éxito: las del piloto (inicio de esta sección) más la
+disposición a pagar el plan Empresa de §6 al cierre del piloto.
 
 ---
 
@@ -241,3 +248,33 @@ sitio no lo dice.
 Las suites cubren todo un poco; LegalFactorIA resuelve a fondo el flujo de solicitudes de titulares: texto
 libre → IA identifica el derecho → urgencia explicada con hechos del caso → datos enmascarados antes de la
 IA → resolución redactada → firma humana obligatoria → bitácora y acta.
+
+---
+
+## 6. Propuesta de valor y precio (hipótesis a validar en el piloto)
+
+**Propuesta de valor:** Convertimos cada solicitud de datos personales en una respuesta legal lista para
+firmar: la IA identifica el derecho, explica la urgencia con los hechos del caso y redacta; una persona
+revisa y firma, con evidencia ante la Agencia.
+
+**Planes (hipótesis, se validan en el piloto; valores mensuales):**
+
+| Plan | Solicitudes al mes | Precio |
+|:--|:--|:--|
+| Inicial | hasta 20 | 1,5 UF/mes |
+| Empresa | hasta 100 | 3 UF/mes |
+| Corporativo | a medida | a medida |
+
+**Justificación:**
+
+* **Competencia directa:** desde 1–1,2 UF/mes: Confirmer360 ("1 UF + IVA / mes", plan Esencial,
+  [confirmer360.com/datos-personales-chile/precios/](https://confirmer360.com/datos-personales-chile/precios/))
+  e iDataSeguro ("desde UF 1,2 mensual + IVA, referencial", [idataseguro.cl/precios](https://idataseguro.cl/precios));
+  evidencia en §5.3. Nuestro precio se apoya en la diferencia de §5.4 (resolución de fondo redactada,
+  datos enmascarados ante la IA y firma humana obligatoria), no en ser el más barato.
+* **Costo de IA medido:** ≈ US$0,0015 por solicitud (1.815 tokens de entrada + 399 de salida con
+  `gemini-3.5-flash-lite`, 1 llamada real del 22-10-2026; precios oficiales de Google, plan pagado,
+  consultados el 22-10-2026): incluso 100 solicitudes al mes cuestan ≈ US$0,15.
+* **Infraestructura:** ~1 UF/mes en total, repartida entre los clientes.
+* **Escenario:** 50 clientes en el plan Empresa = 50 × 3 UF × 12 meses = **1.800 UF/año**.
+

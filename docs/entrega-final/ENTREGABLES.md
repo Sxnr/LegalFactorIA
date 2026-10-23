@@ -1,6 +1,6 @@
 # Entregables SOHO · entrega final (viernes 23-10-2026, 23:59)
 
-Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 22-10-2026.
+Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 23-10-2026.
 
 | # | Entregable | Requisito | Estado | Ruta o enlace | Responsable |
 |:--|:--|:--|:--|:--|:--|
@@ -10,8 +10,8 @@ Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 
 | 4 | Arquitectura técnica | Diagrama, modelos, APIs, datos y dependencias | ✅ | [`docs/ARQUITECTURA.md`](../ARQUITECTURA.md) | Francisco |
 | 5 | Repositorio de código | README y licencias declaradas | ✅ | [README](../../README.md) · [LICENSE (MIT)](../../LICENSE) · §10 del README (uso de IA y licencias) | Francisco |
 | 6 | Declaración de uso de IA | Modelos, prompts, datasets y supervisión humana | ✅ | [`ESTANDAR_SOHO.md` §2](../ESTANDAR_SOHO.md) | Francisco |
-| 7 | Checklist responsable | Privacidad, seguridad, sesgo y accesibilidad | 🟡 | [`ESTANDAR_SOHO.md` §1](../ESTANDAR_SOHO.md) (privacidad fila 13 · seguridad [`SECURITY.md`](../../SECURITY.md) · sesgo fila 14 · accesibilidad fila 15). Sesgo y accesibilidad quedan como riesgos identificados, no medidos | Francisco |
-| 8 | Plan a 90 días | Hipótesis de piloto, dueño del problema y métricas | 🟡 | [`ESTANDAR_SOHO.md` §4](../ESTANDAR_SOHO.md) (hipótesis, dueño del problema y métricas al inicio de §4; mercado y competencia en §5). Pendiente: completar las marcas `<!-- Joaquín: completar -->` y definir el precio | Francisco · Joaquín |
+| 7 | Checklist responsable | Privacidad, seguridad, sesgo y accesibilidad | 🟡 | [`ESTANDAR_SOHO.md` §1](../ESTANDAR_SOHO.md) (privacidad fila 13 · seguridad [`SECURITY.md`](../../SECURITY.md) · sesgo fila 14 · accesibilidad fila 15). Sesgo: riesgo identificado, no medido; accesibilidad: solo lo verificable en el código, el resto "pendiente de verificación" | Francisco |
+| 8 | Plan a 90 días | Hipótesis de piloto, dueño del problema y métricas | ✅ | [`ESTANDAR_SOHO.md` §4](../ESTANDAR_SOHO.md) (hipótesis, dueño del problema y métricas al inicio de §4; negocio en piloto y lanzamiento) · §5 mercado y competencia · §6 propuesta de valor y precio (hipótesis a validar en el piloto) | Francisco |
 
 ## Antes de entregar
 
