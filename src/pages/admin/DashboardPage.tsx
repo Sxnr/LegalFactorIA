@@ -249,7 +249,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setFiltro('todas')}
-                className="foco-marca font-mono text-[11px] uppercase tracking-wide text-stone-500 underline underline-offset-4 hover:text-brand-terracotta"
+                className="foco-marca font-mono text-[11px] uppercase tracking-wide text-stone-500 underline underline-offset-4 hover:text-cobre-sombra"
               >
                 Ver todas
               </button>
@@ -450,7 +450,7 @@ function SelloSeguridad() {
       aria-label="Garantías de seguridad activas"
       className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-stone-300 border-l-4 border-l-stone-900 bg-white px-4 py-2"
     >
-      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-brand-terracotta">
+      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-cobre-sombra">
         <ShieldCheck aria-hidden="true" className="size-3.5" />
         Seguridad activa
       </span>

@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { guardarTokenAdmin } from '@/lib/api';
-import logo from '@/assets/logo.png';
 
 interface Props {
   /** Rechazo del servidor (401), si lo hubo; vacío en el primer ingreso. */
@@ -47,7 +46,7 @@ export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
       {/* El logo sobre la hoja blanca no necesita marco: su fondo es blanco. */}
       <div className="flex items-center gap-3">
         <img
-          src={logo}
+          src="/assets/logo.webp"
           alt=""
           aria-hidden="true"
           className="size-10 shrink-0 object-contain"
@@ -71,7 +70,7 @@ export function PantallaAcceso({ mensajeError, onAcceso }: Props) {
         id="titulo-acceso"
         className="mt-1 flex items-center gap-2 font-heading text-lg font-semibold text-stone-900"
       >
-        <KeyRound aria-hidden="true" className="size-4 text-brand-terracotta" />
+        <KeyRound aria-hidden="true" className="size-4 text-cobre-sombra" />
         Panel del oficial de cumplimiento
       </h2>
       <p className="mt-2 text-sm text-stone-600">

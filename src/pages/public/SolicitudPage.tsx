@@ -107,24 +107,27 @@ export default function SolicitudPage() {
   const faltantes = Math.max(0, MINIMO_CARACTERES - texto.trim().length);
 
   return (
-    // Fondo tinta plana (stone-900 = #1c1917): reemplaza al antiguo tapiz
-    // background.jpg, que ya no se sirve desde /assets.
-    <div className="min-h-[calc(100vh-4rem)] w-full bg-stone-900">
-      {/* Franja ornamental superior: sticky al borde superior del viewport.
-          Con bg opaco tapa el contenido que pasa por detrás y con
-          pointer-events-none nunca bloquea los clics del formulario. */}
-      <div className="pointer-events-none sticky top-0 z-20 bg-stone-900">
+    // Marco oscuro (--papel #1c1917) con la hoja clara del formulario encima.
+    // Las franjas ornamentales van en el flujo normal de la página, al ancho de
+    // la columna y completas (nunca fijas sobre el formulario). En móvil la
+    // superior se oculta para que el formulario quede arriba.
+    <div className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-papel">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none mx-auto hidden w-full max-w-md px-4 pt-2 sm:block"
+      >
         <img
-          src="/assets/franja-superior.png"
+          src="/assets/franja-superior.webp"
           alt=""
-          aria-hidden="true"
-          className="block w-full"
+          width={1344}
+          height={123}
+          className="block h-auto w-full"
         />
       </div>
 
-      <div className="px-4 py-8 sm:py-12">
-        <main className="mx-auto max-w-2xl rounded-3xl bg-stone-50/95 px-6 py-8 shadow-xl ring-1 ring-stone-900/10 backdrop-blur-[2px] sm:px-10 sm:py-10">
-        <header className="mb-5">
+      <div className="relative z-10 pb-4 sm:px-4 sm:pt-2">
+        <main className="mx-auto max-w-2xl bg-stone-50 px-4 py-5 shadow-xl ring-1 ring-stone-900/10 sm:rounded-3xl sm:px-8 sm:py-4">
+        <header className="mb-4">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-stone-500">
             Formulario de ingreso
           </p>
@@ -142,7 +145,7 @@ export default function SolicitudPage() {
 
         <ul
           aria-label="Derechos ARCO+ disponibles"
-          className="mb-6 flex flex-wrap gap-1.5"
+          className="mb-4 flex flex-wrap gap-1.5"
         >
           {DERECHOS.map((derecho) => (
             <li key={derecho}>
@@ -164,7 +167,7 @@ export default function SolicitudPage() {
             </Button>
           </section>
         ) : (
-          <Card className="rounded-2xl border border-stone-200/90 bg-white shadow-sm">
+          <Card size="sm" className="rounded-2xl border border-stone-200/90 bg-white shadow-sm">
             <CardHeader className="border-b border-stone-300">
               <CardTitle className="text-base text-stone-900">
                 Describa su solicitud
@@ -200,7 +203,7 @@ export default function SolicitudPage() {
                     minLength={MINIMO_CARACTERES}
                     maxLength={4000}
                     aria-describedby="reclamo-ayuda"
-                    className="min-h-40 rounded-xl border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus-visible:border-ring focus-visible:ring-ring/40"
+                    className="min-h-24 rounded-xl border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus-visible:border-ring focus-visible:ring-ring/40"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div id="reclamo-ayuda" className="max-w-sm space-y-1 text-xs text-stone-500">
@@ -238,7 +241,7 @@ export default function SolicitudPage() {
                     type="submit"
                     disabled={cargando || faltantes > 0}
                     aria-busy={cargando}
-                    className="h-auto rounded-full bg-stone-900 px-5 py-2.5 text-stone-50 hover:bg-stone-800"
+                    className="h-auto min-h-11 rounded-full bg-stone-900 px-5 py-2.5 text-stone-50 hover:bg-stone-800 max-sm:w-full"
                   >
                     {cargando ? (
                       <>
@@ -311,14 +314,18 @@ export default function SolicitudPage() {
       </main>
       </div>
 
-      {/* Franja ornamental inferior: misma lógica que la superior, anclada
-          al borde inferior del viewport. */}
-      <div className="pointer-events-none sticky bottom-0 z-20 bg-stone-900">
+      {/* Franja ornamental inferior: al final de la página (mt-auto), detrás
+          del contenido en el apilamiento y nunca fija sobre el formulario. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-0 mx-auto mt-auto w-full max-w-2xl px-4 pb-3 pt-2"
+      >
         <img
-          src="/assets/franja-inferior.png"
+          src="/assets/franja-inferior.webp"
           alt=""
-          aria-hidden="true"
-          className="block w-full"
+          width={1344}
+          height={86}
+          className="block h-auto w-full opacity-90"
         />
       </div>
     </div>
