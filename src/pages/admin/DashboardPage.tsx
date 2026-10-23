@@ -273,7 +273,7 @@ export default function DashboardPage() {
             </p>
           </section>
 
-          <ImpactoNegocio total={solicitudes.length} />
+          <ImpactoNegocio />
 
           {fuente === 'mock' && import.meta.env.DEV && (
             <p
@@ -464,52 +464,32 @@ function SelloSeguridad() {
   );
 }
 
-// Métrica Norte del pitch, con etiquetas honestas: nadie ha usado el panel en
-// trabajo real todavía. Los 20 min del triaje manual (lectura 3 + validación 5 +
-// análisis legal 5 + redacción 7) son una ESTIMACIÓN, y por eso el ahorro también;
-// validarlo es el objetivo del piloto (plan a 90 días). El tiempo de IA es una
-// MEDICIÓN INTERNA: 3 llamadas reales el 21-10-2026, 3,4-3,7 s.
-const MINUTOS_MANUALES_POR_CASO = 20;
-const SEGUNDOS_IA_POR_CASO = '~4';
-
-function formatearAhorro(minutos: number): string {
-  const horas = Math.floor(minutos / 60);
-  const resto = minutos % 60;
-  if (horas === 0) return `${resto} min`;
-  return `${horas} h ${String(resto).padStart(2, '0')} min`;
-}
-
-function ImpactoNegocio({ total }: { total: number }) {
-  const minutosAhorrados = total * MINUTOS_MANUALES_POR_CASO;
-  const horasHombre = (minutosAhorrados / 60).toLocaleString('es-CL', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-
+// Qué hace el sistema con cada solicitud, sin cifras de tiempo: el equipo decidió
+// no mostrar tiempos ni ahorros hasta medirlos en el piloto (plan a 90 días). La
+// medición técnica interna vive en docs/ARQUITECTURA.md y docs/ESTANDAR_SOHO.md.
+function ImpactoNegocio() {
   return (
     <section
-      aria-label="Impacto de negocio (métrica norte)"
+      aria-label="Qué recibe el Oficial en cada solicitud"
       className="mb-5 border border-stone-300 bg-white shadow-sm"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-200 px-4 py-2">
         <h2 className="font-mono text-[10px] uppercase tracking-[0.15em] text-stone-500">
-          Impacto de negocio · métrica norte
+          Cada solicitud llega lista para decidir
         </h2>
-        <p className="font-mono text-[11px] text-stone-500">
-          {MINUTOS_MANUALES_POR_CASO} min manuales (estimado) → IA {SEGUNDOS_IA_POR_CASO} s (medición interna) + aprobación humana
-        </p>
+        <p className="font-mono text-[11px] text-stone-500">la IA propone · una persona firma</p>
       </div>
 
       <dl className="grid gap-px bg-stone-200 sm:grid-cols-3">
         <Metrica
-          etiqueta="Tiempo ahorrado (estimado)"
-          valor={formatearAhorro(minutosAhorrados)}
-          nota={`${total} caso(s) × ${MINUTOS_MANUALES_POR_CASO} min manuales estimados`}
+          etiqueta="Al ingresar"
+          valor="Borrador listo para revisión"
+          nota="derecho identificado, urgencia explicada con los hechos del caso y resolución redactada"
         />
         <Metrica
-          etiqueta="Horas-hombre legales (estimado)"
-          valor={`${horasHombre} h`}
-          nota="estimación por caso: lectura 3 + validación 5 + análisis 5 + redacción 7 min"
+          etiqueta="Plazo legal"
+          valor="30 días corridos (art. 11)"
+          nota="calculado en hora de Chile; el semáforo avisa antes del vencimiento"
         />
         <Metrica
           etiqueta="Exposición a multas · art. 35"
