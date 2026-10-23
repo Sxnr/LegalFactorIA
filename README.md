@@ -18,7 +18,7 @@
 | Panel del Oficial (pide el token del Oficial) | <https://legal-factor-ia.vercel.app/admin> |
 | API (versión desplegada: `commit` y `rama`) | <https://legalfactoria-api.onrender.com/api/estado> |
 | Video demo (≤ 5 min) | _pendiente: enlace al video_ |
-| Deck del pitch (≤ 10 láminas) | _pendiente: enlace al deck final_ |
+| Deck del pitch (≤ 10 láminas) | `docs/presentacion_mvp.pdf` (+ su editable) · _pendiente de subir_ |
 | Checklist de los 8 entregables SOHO | [`docs/entrega-final/ENTREGABLES.md`](docs/entrega-final/ENTREGABLES.md) |
 
 La API usa el plan gratuito de Render: la primera visita tras 15 min sin uso puede tardar hasta ~1 min en
@@ -85,7 +85,7 @@ Capturas a 1440×900 contra el backend local, con datos sintéticos.
 | ![Expediente de SOL-001 con el reclamo, la bitácora en hora de Chile y el borrador editado marcado como Modificado](docs/capturas/captura-04-expediente.png) | ![Resolución aprobada de SOL-001 con la bitácora completa y los botones Copiar acta y Descargar acta-SOL-001.txt](docs/capturas/captura-05-acta.png) | ![SOL-004 sin triaje IA: derecho Por clasificar, motivo para el Oficial y editor vacío para redactar la resolución](docs/capturas/captura-06-triaje-manual.png) |
 | borrador editable · "Restaurar borrador IA" | copiar o descargar `.txt` | si la IA no responde, decide el Oficial |
 
-El deck final del pitch se enlaza en la tabla de entrega al inicio de este README.
+El deck final del pitch irá en `docs/presentacion_mvp.pdf` (pendiente de subir); ver la tabla de entrega al inicio de este README.
 
 ---
 
@@ -275,7 +275,8 @@ Detalle de campos, códigos y reglas en [`docs/entrega-final/CONTRATO_API.md`](d
 │   ├── entrega-final/
 │   │   ├── CONTRATO_API.md #   contrato front ↔ back
 │   │   └── ENTREGABLES.md  #   checklist de los 8 entregables SOHO
-│   └── capturas/           #   6 capturas 1440×900 de la app (§4)
+│   ├── capturas/           #   6 capturas 1440×900 de la app (§4)
+│   └── marca/              #   logo (sin fondo y circular) y franjas decorativas
 ├── scripts/probar_local.sh # prueba de punta a punta sin llamadas a la IA
 ├── render.yaml             # despliegue del backend en Render
 ├── vercel.json             # despliegue del frontend en Vercel (rutas → index.html)
