@@ -51,7 +51,7 @@ competencia y precio en [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §4 a �
 | 3 | Deck (≤ 10 láminas) | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) (10 láminas) |
 | 4 | Arquitectura técnica | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) |
 | 5 | Repositorio, README y licencias | este README · [LICENSE (MIT)](LICENSE) · [§8](#8-uso-de-ia-licencias-y-equipo) |
-| 6 | Declaración de uso de IA | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2 |
+| 6 | Declaración de uso de IA | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2 (producto y desarrollo) |
 | 7 | Checklist responsable | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §1 · [`SECURITY.md`](SECURITY.md) |
 | 8 | Plan a 90 días, mercado y precio | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §4, §5 y §6 |
 
@@ -69,9 +69,9 @@ Estado y responsables de cada entregable: [`docs/entrega-final/ENTREGABLES.md`](
    > con quién los han compartido. Mi RUT es 11.111.111-1.
 
    Recibirás un acuse con folio y fecha de vencimiento. El RUT se enmascara antes de enviarse a la IA.
-3. **Entra al panel del Oficial:** <https://legal-factor-ia.vercel.app/admin> e ingresa el **token del Oficial**.
-   El panel /admin requiere un token de Oficial. En la evaluación lo mostramos en vivo; si el jurado quiere
-   probarlo por su cuenta, lo entregamos por un canal privado a solicitud. Verás tu solicitud junto a 3 casos
+3. **Entra al panel del Oficial:** <https://legal-factor-ia.vercel.app/admin>. El panel requiere un token de
+   Oficial: en la evaluación lo mostramos en vivo; si el jurado quiere probarlo por su cuenta, lo entregamos por
+   un canal privado a solicitud. Verás tu solicitud junto a 3 casos
    semilla, con derecho, urgencia y su porqué, plazo y borrador.
 4. **Revisa y aprueba:** abre el expediente, edita el borrador si quieres y presiona **Aprobar resolución**. El
    estado pasa a *Aprobada*, el acta queda inmutable y se puede copiar o descargar.
@@ -184,7 +184,11 @@ presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
 │   ├── entrega-final/        #   CONTRATO_API.md (front ↔ back) · ENTREGABLES.md
 │   ├── capturas/             #   6 capturas de la app (§3)
 │   ├── marca/                #   logo y franjas decorativas
-│   └── video/                #   respaldo del video demo
+│   ├── video/                #   respaldo del video demo
+│   └── presentacion_mvp.pdf  #   deck final (10 láminas)
+├── .agents/skills/           # skills para agentes de IA
+│   ├── ley21719-arco/        #   marco legal del proyecto
+│   └── interface-design/     #   skill de terceros, con su propia licencia
 ├── scripts/probar_local.sh   # prueba de punta a punta sin IA
 ├── render.yaml · vercel.json # despliegue
 ├── SECURITY.md               # modelo de amenazas, OWASP LLM, Ley 21.719
@@ -199,12 +203,13 @@ presupuesto de espera, modelo de respaldo, triaje manual y contenido legal.
 **Uso de IA.** El triaje lo genera Google Gemini vía `google-genai` con salida JSON validada por Pydantic. Toda
 salida es un borrador `Pendiente de aprobación humana`; solo una persona la aprueba en `/admin`. Los textos de la
 demo son 100 % sintéticos. Modelos, prompt, datos y supervisión humana en
-[`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2. El código se escribió con apoyo de asistentes de IA, con
-revisión humana de cada cambio.
+[`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2. El código se escribió con [apoyo de asistentes de IA](docs/ESTANDAR_SOHO.md) (§2.2),
+con revisión humana de cada cambio.
 
 **Licencias.** Este proyecto: [MIT](LICENSE). Stack (todas permisivas): FastAPI · Pydantic · Uvicorn (MIT) ·
 google-genai (Apache-2.0) · React · Vite · Tailwind CSS · shadcn/ui · Radix UI · react-router-dom (MIT) · Lucide
-(ISC) · tipografías Inter y UnifrakturMaguntia (SIL OFL). Los nombres de terceros (Google Gemini) se usan solo
+(ISC) · tipografías Inter y UnifrakturMaguntia (SIL OFL). `.agents/skills/interface-design/` conserva la
+licencia de su autor ([MIT, © 2026 Damola Akinleye](.agents/skills/interface-design/LICENSE)). Los nombres de terceros (Google Gemini) se usan solo
 con fines descriptivos.
 
 **Equipo.**

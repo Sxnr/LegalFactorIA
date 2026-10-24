@@ -28,7 +28,8 @@ Validar si las empresas medianas en Chile logran gestionar solicitudes de derech
 
 ### Estética Visual ("Color Mundo")
 * **Concepto:** *"Papel de expediente, tinta oscura, sello de oficina, archivo legal, luz de sala de lectura"*.
-* **Lo que rechazamos explícitamente:** Prohibido generar diseños con aspecto de "dashboard SaaS morado genérico", gradientes neón o tarjetas sobrecargadas de sombras innecesarias. Priorizamos la sobriedad, el alto contraste, bordes sutiles (`border-zinc-800`) y tipografías limpias/monoespaciadas para folios y RUTs.
+* **Lo que rechazamos explícitamente:** Prohibido generar diseños con aspecto de "dashboard SaaS morado genérico", gradientes neón o tarjetas sobrecargadas de sombras innecesarias. Priorizamos la sobriedad, el alto contraste, bordes sutiles y tipografías limpias/monoespaciadas para folios y RUTs.
+* **Paleta real:** marco oscuro *stone* (`--papel` #1c1917, `--tarjeta` #24211f, `--tinta` #e7e5e4, `--tenue` #a8a29e) con tarjetas claras; acento cobre (#B8683A / #E0A47E) **solo para la marca**; `/admin` trabaja sobre fondo claro. Sin gradientes morados ni dashboards SaaS genéricos.
 
 ### Principios de Don Norman (*The Design of Everyday Things*)
 Todo componente generado debe respetar estos tres pilares:

@@ -17,24 +17,29 @@ subprocesador de IA (Google Gemini). Datos de demostración 100 % sintéticos.
 | Integridad del triaje legal | Prompt-injection desde el texto del ciudadano | Defensa en 3 capas (§3.1); rechazo de salidas comprometidas |
 | Disponibilidad del portal y cuota del LLM | Abuso / denegación de servicio al modelo | Rate limit por IP: 10 req / 60 s → HTTP 429 (§3.3) |
 | Decisiones de resolución | Que la IA apruebe sin revisión humana | Human-in-the-loop irreversible por diseño (§3.4) |
+| Panel del Oficial | Acceso no autorizado | `X-Admin-Token` comparado con `secrets.compare_digest`; fail-closed (`503` sin `ADMIN_TOKEN`); el token vive solo en `sessionStorage` y nunca en una variable `VITE_*` |
 | Secreto de la API key | Commit accidental o logueo | `backend/.env` git-ignored; plantilla limpia en `.env.example` |
 
 Fuera de alcance de este MVP (ver [ESTANDAR_SOHO.md](docs/ESTANDAR_SOHO.md),
-plan a 90 días): persistencia cifrada, autenticación del oficial, multi-tenant,
-auditoría inmutable y WAF.
+plan a 90 días): persistencia cifrada, usuarios nominativos (hoy token compartido),
+multi-tenant, auditoría persistente con firma (hoy acta inmutable por `409` y bitácora
+en memoria) y WAF.
 
 ---
 
 ## 2. OWASP Top 10 for LLM Applications — mapeo
 
+Mapeo según el OWASP Top 10 for LLM Applications **v1.1 (2023)**.
+
 | Riesgo | Estado en el MVP | Dónde vive el control |
 |:--|:--|:--|
-| **LLM01 — Prompt Injection** | Mitigado | `backend/arco_service.py`: aislamiento del texto entre etiquetas `<reclamo_ciudadano>` declaradas como dato no confiable, saneo de caracteres de control, y `_verificar_salida_llm()` que rechaza salidas con marcas de obediencia (reintento único con nota de seguridad; 2 rechazos = `ErrorLLM` → HTTP 502, nunca se guarda). |
+| **LLM01 — Prompt Injection** | Mitigado | `backend/arco_service.py`: aislamiento del texto entre etiquetas `<reclamo_ciudadano>` declaradas como dato no confiable, saneo de caracteres de control, y `_verificar_salida_llm()` que rechaza salidas con marcas de obediencia (reintento único con nota de seguridad). Si se rechaza dos veces, la solicitud entra con **triaje manual** (`200`, pendiente, sin borrador IA) y el contenido comprometido no se guarda (`main.py`, `analizar_arco`). |
 | **LLM02 — Cadenas de salida (SQL/JS injection)** | No aplica / mitigado | El LLM no genera consultas ni código: su salida se valida con Pydantic y enums estrictos; el frontend renderiza como texto (React escapa por defecto). |
 | **LLM03 — Afloramiento de datos de entrenamiento** | No aplica | No se entrena ni ajusta el modelo; solo se consulta con el prompt legal fijo. |
-| **LLM04 — Denegación de servicio al modelo** | Mitigado | Rate limit por IP en `POST /api/analizar-arco` (10 req / 60 s, ventana deslizante en memoria, `Retry-After`); validación de longitud 10–4000 car. antes del LLM; reintentos con backoff acotados. |
+| **LLM04 — Denegación de servicio al modelo** | Mitigado | Rate limit por IP en `POST /api/analizar-arco` (10 req / 60 s, ventana deslizante en memoria, `Retry-After`); validación de longitud 10–4000 car. antes del LLM; presupuesto de espera de ~25 s (principal 8 s, respaldo 20 s) y, si se agota, triaje manual (§3.6). |
 | **LLM06 — Información excesiva / PII en el subprocesador** | Mitigado | `sanitizar_pii()` enmascara RUT, correo y móvil chileno ANTES de enviar el texto al LLM (§3.2). El texto original solo se conserva en el almacén en memoria de la empresa (ella es la dueña del dato). |
 | **LLM08 — Agencia excesiva** | Mitigado por diseño | El sistema no tiene herramientas ni acciones: clasifica, resume y redacta. Toda resolución nace con `estado: "Pendiente de aprobación humana"` y solo un humano puede cambiarla vía `PATCH …/estado`. |
+| **LLM09 — Sobreconfianza** | Mitigado por diseño | Humano en el loop obligatorio: el Oficial revisa, edita y aprueba cada resolución. El plazo legal y los artículos los calcula el código (`backend/plazos.py`), nunca el modelo. |
 
 ---
 
@@ -50,8 +55,9 @@ auditoría inmutable y WAF.
 3. **Validación de salida:** `_verificar_salida_llm()` inspecciona los campos
    libres (`justificacion_urgencia`, `resumen_ia`, `borrador_resolucion`) contra
    `_MARCAS_OBEDIENCIA_INYECCION` (lista corta y conservadora). Si dispara:
-   un reintento con nota de seguridad; si persiste, **rechazo** (502) en lugar
-   de persistir contenido comprometido.
+   un reintento con nota de seguridad; si persiste, la salida se **descarta** y la
+   solicitud entra con triaje manual (`200`, pendiente, sin borrador IA): el
+   contenido comprometido nunca se guarda.
 
 ### 3.2 Minimización de PII (principio de proporcionalidad, art. 3 c, Ley 19.628 modificada por la Ley 21.719)
 
@@ -75,8 +81,11 @@ auditoría inmutable y WAF.
 * `POST /api/analizar-arco`: máximo **10 peticiones cada 60 segundos por IP**,
   ventana deslizante en memoria (`main.RateLimiter`).
 * Al exceder: **HTTP 429** con detalle legible y header `Retry-After: 60`.
-* `/health`, `GET /api/solicitudes` y `PATCH …/estado` no están limitados
-  (son baratos y el panel los usa en cada acción).
+* `POST /api/demo/reset`: limitador propio, **3 cada 60 segundos por IP**,
+  separado del anterior (`main.limitador_reset`).
+* `/health`, `/api/estado`, `GET /api/solicitudes` y `PATCH …/estado` no están
+  limitados (son baratos y el panel los usa en cada acción); `GET /api/solicitudes`
+  y `PATCH …/estado` exigen `X-Admin-Token`.
 
 ### 3.4 Human-in-the-loop irreversible
 
@@ -84,8 +93,8 @@ auditoría inmutable y WAF.
   `"Pendiente de aprobación humana"` (`schemas.ESTADO_HUMANO`).
 * No existe endpoint público que muestre borradores al ciudadano; el acuse
   (`/`) no incluye el análisis de la IA.
-* Solo `PATCH /api/solicitudes/{id}/estado` transiciona, y el frontend exige
-  clic humano en el botón de aprobación.
+* Solo `PATCH /api/solicitudes/{id}/estado` transiciona; exige `X-Admin-Token`
+  y el frontend exige clic humano en el botón de aprobación.
 
 ### 3.5 Higiene de plataforma
 
@@ -93,7 +102,7 @@ auditoría inmutable y WAF.
 |:--|:--|
 | Cabeceras | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` bajo `/api/*` (JSON: no embebible ni ejecutable). |
 | CORS | Lista blanca `FRONTEND_ORIGIN`; en desarrollo se suman los orígenes de Vite en localhost, en producción no. Sin credenciales; métodos `GET`/`POST`/`PATCH` y headers `Content-Type`/`X-Admin-Token`. |
-| Healthcheck | `GET /health` sin autenticación y sin datos sensibles. |
+| Healthcheck | `GET /health` y `GET /api/estado` (versión desplegada: `commit` y `rama`) sin autenticación y sin datos sensibles. |
 | Secretos | `GOOGLE_API_KEY` solo en `backend/.env` (git-ignored); `.env.example` sin credenciales; la clave no se loguea ni se envía al frontend. |
 | Validación | Pydantic V2 en requests, responses y salida del LLM (`response_schema`). |
 
@@ -141,7 +150,7 @@ Riesgo residual: si ambos modelos se quedan sin cuota durante la demo, las solic
 | **Finalidad y transparencia** | El portal explica al ciudadano que su texto será triado con apoyo de IA y revisado por una persona; la nota de minimización es visible en el formulario. |
 | **Seguridad / medidas técnicas** (art. 3 f y art. 14 quinquies) | Controles de §3 (inyección, rate limit, cabeceras, validación). |
 | **Derechos ARCO+** | El clasificador cubre Acceso (art. 5), Rectificación (art. 6), Cancelación o supresión (art. 7), Oposición (art. 8) y Portabilidad (art. 9) de la Ley 19.628 modificada por la Ley 21.719, con un plazo de respuesta de 30 días corridos desde la fecha de ingreso, prorrogable una vez por otros 30 (art. 11). |
-| **Responsabilidad / auditoría** | Toda resolución requiere aprobación humana explícita; el estado legal registra quién (la empresa) aprobó o rechazó. |
+| **Responsabilidad / auditoría** | Toda resolución requiere aprobación humana explícita. Cada solicitud lleva una bitácora con fecha y hora de cada paso, el modelo que hizo el triaje, la aprobación o el rechazo y si el Oficial editó el borrador; el acta aprobada es inmutable (resolver de nuevo responde `409`). |
 
 > El sistema es una **herramienta de apoyo al cumplimiento**, no un sustituto
 > del análisis jurídico humano ni una asesoría legal automatizada.
@@ -168,7 +177,6 @@ source .venv/bin/activate
 python -m unittest test_security_and_api -v
 ```
 
-Cubre: healthcheck y cabeceras · enmascaramiento de PII (unidad + pipeline +
-contrato API) · rechazo de salidas con marcas de inyección · estado
-`Pendiente de aprobación humana` ante entradas adversas · ciclo
-aprobada/pendiente del PATCH · 429 en la 11.ª petición y aislamiento por IP.
+Cubre: PII, inyección, humano en el loop, plazos, bitácora, token del Oficial,
+CORS, límites de tasa, presupuesto de espera, modelo de respaldo, triaje manual
+y contenido legal.
