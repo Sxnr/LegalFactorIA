@@ -1,6 +1,6 @@
 # Arquitectura · LegalFactorIA
 
-> Entregable 04 (Estándar SOHO). Describe el sistema tal como está en la rama `feature/integracion-mvp` al
+> Entregable 04 (Estándar SOHO). Describe el sistema tal como está en la rama `main` al
 > 23-10-2026: cada dato sale del código, de mediciones con fecha o de documentación oficial citada.
 > Contrato front ↔ back: [`entrega-final/CONTRATO_API.md`](entrega-final/CONTRATO_API.md). Seguridad:
 > [`../SECURITY.md`](../SECURITY.md).
@@ -17,7 +17,7 @@
 | Contratos | Modelos Pydantic | `backend/schemas.py` |
 | Plazo legal | Cálculo determinístico (sin LLM) | `backend/plazos.py` |
 | Datos | Almacén en memoria del proceso | `AlmacenSolicitudes` en `backend/arco_service.py` |
-| Despliegue | Render (API) · Vercel (frontend) | `render.yaml` · `vercel.json` (configurado, aún sin URL pública) |
+| Despliegue | Render (API) · Vercel (frontend) | `render.yaml` · `vercel.json` · en producción: <https://legal-factor-ia.vercel.app> y <https://legalfactoria-api.onrender.com/api/estado> |
 
 ---
 
@@ -155,7 +155,6 @@ Vite en localhost fuera de producción), sin credenciales.
 | **Identidad del Oficial** | Token compartido; no hay usuarios nominativos y la bitácora vive en memoria (no es inmutable). | Usuarios con sesión y auditoría persistente en el plan a 90 días. |
 | **Rate limit evadible** | Detrás del proxy de Render se usa la primera IP de `X-Forwarded-For`, que un cliente puede falsificar (verificado en local). | Límite en el borde de la red en el plan a 90 días. |
 | **Cobertura del clasificador** | Clasifica 5 derechos; bloqueo (art. 8 ter) y decisiones automatizadas (art. 8 bis) no se clasifican aparte. | Ampliar el esquema cuando se valide con usuarios. |
-| **Integración del frontend** | El frontend aún no envía `X-Admin-Token` ni maneja `triajeManual` / `tipoDerecho: null`. | Pendiente en la rama del frontend. |
 | **Pruebas** | 97 tests automáticos con el LLM simulado; no hay pruebas automáticas contra el modelo real (por cuota). | Verificación manual con llamadas reales solo cuando se decide gastar cuota. |
 
 Fuentes: términos de la API de Gemini (`ai.google.dev/gemini-api/terms`), documentación de Render
