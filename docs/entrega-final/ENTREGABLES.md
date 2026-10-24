@@ -5,7 +5,7 @@ Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 
 | # | Entregable | Requisito | Estado | Ruta o enlace | Responsable |
 |:--|:--|:--|:--|:--|:--|
 | 1 | Prototipo funcional | URL o entorno demostrable | ✅ | <https://legal-factor-ia.vercel.app> (portal) · [`/admin`](https://legal-factor-ia.vercel.app/admin) (panel, pide token) · [`/api/estado`](https://legalfactoria-api.onrender.com/api/estado) (versión desplegada) | Francisco |
-| 2 | Video demo | Máximo 5 minutos | ⏳ | _pendiente: enlace al video_ (dejar también en el README) | Francisco |
+| 2 | Video demo | Máximo 5 minutos | ✅ | <https://www.youtube.com/watch?v=W9Up8VCWg7o> (2 min 29 s) · respaldo en el repo: [`docs/video/LegalFactorIA_demo.mp4`](../video/LegalFactorIA_demo.mp4) | Francisco |
 | 3 | Deck de presentación | Máximo 10 láminas | ⏳ | `docs/presentacion_mvp.pdf` (+ su editable) · _pendiente de subir_. Sin cifras de tiempo y con el marco legal vigente (30 días corridos, multas en UTM); las versiones intermedias se retiraron del repo | Joaquín |
 | 4 | Arquitectura técnica | Diagrama, modelos, APIs, datos y dependencias | ✅ | [`docs/ARQUITECTURA.md`](../ARQUITECTURA.md) | Francisco |
 | 5 | Repositorio de código | README y licencias declaradas | ✅ | [README](../../README.md) · [LICENSE (MIT)](../../LICENSE) · §10 del README (uso de IA y licencias) | Francisco |
@@ -15,7 +15,7 @@ Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 
 
 ## Antes de entregar
 
-- [ ] Enlace del video en esta tabla y en el README.
+- [x] Enlace del video en esta tabla y en el README.
 - [ ] Deck final (≤ 10 láminas) exportado a PDF y enlazado.
 - [ ] Merge de `feature/integracion-mvp` a `main` y tag de entrega (cuando el equipo lo apruebe).
 - [ ] `curl https://legalfactoria-api.onrender.com/api/estado` muestra el commit de la entrega.

@@ -17,7 +17,7 @@
 | Aplicación pública (portal ciudadano) | <https://legal-factor-ia.vercel.app> |
 | Panel del Oficial (pide el token del Oficial) | <https://legal-factor-ia.vercel.app/admin> |
 | API (versión desplegada: `commit` y `rama`) | <https://legalfactoria-api.onrender.com/api/estado> |
-| Video demo (≤ 5 min) | _pendiente: enlace al video_ |
+| Video demo (≤ 5 min) | <https://www.youtube.com/watch?v=W9Up8VCWg7o> · respaldo: [`docs/video/LegalFactorIA_demo.mp4`](docs/video/LegalFactorIA_demo.mp4) |
 | Deck del pitch (≤ 10 láminas) | `docs/presentacion_mvp.pdf` (+ su editable) · _pendiente de subir_ |
 | Checklist de los 8 entregables SOHO | [`docs/entrega-final/ENTREGABLES.md`](docs/entrega-final/ENTREGABLES.md) |
 
