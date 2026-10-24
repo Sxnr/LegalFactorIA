@@ -48,7 +48,7 @@ competencia y precio en [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §4 a �
 |:--|:--|:--|
 | 1 | Prototipo funcional | <https://legal-factor-ia.vercel.app> (portal) · [`/admin`](https://legal-factor-ia.vercel.app/admin) (panel) · [`/api/estado`](https://legalfactoria-api.onrender.com/api/estado) (versión desplegada) |
 | 2 | Video demo (≤ 5 min) | <https://www.youtube.com/watch?v=W9Up8VCWg7o> · respaldo: [`docs/video/LegalFactorIA_demo.mp4`](docs/video/LegalFactorIA_demo.mp4) |
-| 3 | Deck (≤ 10 láminas) | `docs/presentacion_mvp.pdf` · _pendiente de subir_ |
+| 3 | Deck (≤ 10 láminas) | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) (10 láminas) |
 | 4 | Arquitectura técnica | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) |
 | 5 | Repositorio, README y licencias | este README · [LICENSE (MIT)](LICENSE) · [§8](#8-uso-de-ia-licencias-y-equipo) |
 | 6 | Declaración de uso de IA | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2 |
@@ -69,8 +69,9 @@ Estado y responsables de cada entregable: [`docs/entrega-final/ENTREGABLES.md`](
    > con quién los han compartido. Mi RUT es 11.111.111-1.
 
    Recibirás un acuse con folio y fecha de vencimiento. El RUT se enmascara antes de enviarse a la IA.
-3. **Entra al panel del Oficial:** <https://legal-factor-ia.vercel.app/admin> e ingresa el **token del Oficial**
-   (se entrega al jurado junto con la postulación; no está en el repositorio). Verás tu solicitud junto a 3 casos
+3. **Entra al panel del Oficial:** <https://legal-factor-ia.vercel.app/admin> e ingresa el **token del Oficial**.
+   El panel /admin requiere un token de Oficial. En la evaluación lo mostramos en vivo; si el jurado quiere
+   probarlo por su cuenta, lo entregamos por un canal privado a solicitud. Verás tu solicitud junto a 3 casos
    semilla, con derecho, urgencia y su porqué, plazo y borrador.
 4. **Revisa y aprueba:** abre el expediente, edita el borrador si quieres y presiona **Aprobar resolución**. El
    estado pasa a *Aprobada*, el acta queda inmutable y se puede copiar o descargar.
