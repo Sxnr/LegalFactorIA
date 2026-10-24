@@ -24,12 +24,14 @@
 | 11 | **Secretos fuera del código** | ✅ | `.env` git-ignored; plantilla limpia en `.env.example` |
 | 12 | **Identidad del oficial y auditoría** | 🟡 Parcial | Token compartido `X-Admin-Token` (sin `ADMIN_TOKEN` configurado responde `503`) en bandeja, decisión y reset; bitácora por solicitud (recepción, PII, modelo que hizo el triaje, aprobación, rechazo y reapertura, con fecha); acta inmutable (`409` al resolver de nuevo). Tests: `TestAuthOficial`, `TestEdicionYBitacora`. Falta: usuarios nominativos y auditoría persistente con firma (§4) |
 | 13 | **Privacidad frente al proveedor del modelo** | ✅ MVP · 🔜 producción | En el plan gratuito de la API de Gemini, Google usa el contenido enviado y las respuestas para mejorar sus productos, revisores humanos pueden leerlos y los términos piden no enviar información personal ([términos de la API de Gemini](https://ai.google.dev/gemini-api/terms), sección *Unpaid Services*, consultados el 20-10-2026). Por eso: (a) `sanitizar_pii()` enmascara RUT, correo y móvil antes de enviar el texto; (b) el MVP usa solo datos sintéticos. Producción con datos reales: plan de la API con términos de privacidad de pago (§4) |
-| 14 | **Sesgo y variación del criterio de la IA** | 🟡 Riesgo identificado, no medido | Riesgos: la urgencia que asigna el modelo puede variar según cómo escribe el ciudadano (formalidad, ortografía, extensión), lo que no se ha medido; el sistema solo se ha probado con textos en español; el criterio también varía entre modelos (20-10-2026: ante el mismo caso de datos de salud, `gemini-3.8-flash` lo calificó como infracción gravísima y `gemini-3.5-flash-lite` como grave; tras explicitar en el prompt que el art. 34 quáter prevalece, el ligero acertó 4 de 4 el 21-10-2026, y 2 de 2 con casos de salud redactados con otro vocabulario, ; su justificación repetía el ejemplo del prompt, que se reemplazó por la instrucción de citar los hechos del caso —qué dato, quién lo difundió y a quién—, verificada con 1 llamada). Mitigaciones existentes: revisión humana obligatoria antes de toda resolución (`schemas.ESTADO_HUMANO`, `PATCH …/estado`); el plazo legal lo calcula el código y no depende de la redacción (`plazos.py`); la bitácora registra qué modelo respondió; cada aprobación registra `editadoPorOficial`, base de la métrica de % de borradores aprobados sin edición, visible en el panel ("Aprobadas sin edición") |
+| 14 | **Sesgo y variación del criterio de la IA** | 🟡 Riesgo identificado, no medido | Riesgos: la urgencia que asigna el modelo puede variar según cómo escribe el ciudadano (formalidad, ortografía, extensión), lo que no se ha medido; el sistema solo se ha probado con textos en español; el criterio también varía entre modelos (20-10-2026: ante el mismo caso de datos de salud, `gemini-3.8-flash` lo calificó como infracción gravísima y `gemini-3.5-flash-lite` como grave; tras explicitar en el prompt que el art. 34 quáter prevalece, el ligero acertó 4 de 4 el 21-10-2026, y 2 de 2 con casos de salud redactados con otro vocabulario; su justificación repetía el ejemplo del prompt, que se reemplazó por la instrucción de citar los hechos del caso —qué dato, quién lo difundió y a quién—, verificada con 1 llamada). Mitigaciones existentes: revisión humana obligatoria antes de toda resolución (`schemas.ESTADO_HUMANO`, `PATCH …/estado`); el plazo legal lo calcula el código y no depende de la redacción (`plazos.py`); la bitácora registra qué modelo respondió; cada aprobación registra `editadoPorOficial`, base de la métrica de % de borradores aprobados sin edición, visible en el panel ("Aprobadas sin edición") |
 | 15 | **Accesibilidad** | 🟡 Parcial (solo lo verificable en el código, 21-10-2026) | **Estructura y etiquetas:** `index.html` declara `lang="es"`; el reclamo y el token del Oficial tienen `<Label htmlFor>`; el reclamo y el editor de la resolución enlazan su ayuda o contador con `aria-describedby`; el editor marca `aria-invalid` solo cuando hay texto fuera de 50–4.000 caracteres; la bitácora usa `<time dateTime>`. **Estado y avisos:** los avisos usan `role="status"` / `role="alert"` y el acuse `aria-live`; los botones que guardan marcan `aria-busy`; la fila expandible usa `aria-expanded` + `aria-controls`; los chips-filtro son `<button>` con `aria-pressed`. **Sin depender del color:** urgencia con color + ícono + texto y `aria-label`; el semáforo de plazo dice en texto los días restantes o "vencido". **Teclado y foco:** controles nativos (`<button>`, `<textarea>`, `<input>`); foco visible (`focus-visible`) en los componentes de `src/components/ui/` y en los chips; "Redactar resolución" lleva el foco al editor. **Pantallas chicas:** bajo 768 px las filas de la bandeja se apilan (`max-md:`) y la acción queda visible. **Pendiente de verificación:** respeto de `prefers-reduced-motion` (hay animaciones de giro en los indicadores de carga), medición de contraste y prueba con lector de pantalla. |
 
 ---
 
 ## 2. Declaración de uso de IA
+
+### 2.1 IA dentro del producto
 
 * **Qué hace la IA:** clasifica el derecho ARCO+ ejercido, asigna urgencia con
   justificación legal, resume el caso y redacta un **borrador** de resolución.
@@ -56,6 +58,18 @@
 * **Sesgo y error:** el borrador puede contener errores; por eso el humano es
   obligatorio en el loop y la interfaz lo presenta como *propuesta*, nunca como
   resolución.
+
+### 2.2 IA usada para desarrollar el proyecto
+
+* **Claude Code (Anthropic), en la terminal:** apoyo en código de backend y frontend, tests,
+  documentación, revisiones de seguridad y scripts de grabación y montaje del video demo.
+* **Claude (Anthropic), en chat:** asesoría de producto y negocio, revisión del deck y del speech,
+  investigación de mercado y competencia, guion del video.
+* **OpenCode con modelos gratuitos:** apoyo en el rediseño del frontend (Joaquín).
+* **Logo:** [COMPLETAR]. **Deck:** [COMPLETAR].
+* **Lo humano:** la voz del video es de Francisco; las decisiones de producto, legales y de
+  negocio, y la revisión y aprobación de cada cambio, son del equipo. Todo cambio generado con IA
+  se revisó antes de integrarse a `main`.
 
 ---
 
@@ -109,9 +123,9 @@ reales) y **lanzamiento** (abrir el negocio).
 
 ### Días 0–30 · Piloto (validar la hipótesis con usuarios reales)
 
-* Ejecutar 3 pilotos con empresas medianas (banco/retail/telecom) usando el
+* Ejecutar 2 pilotos con empresas medianas (retail y salud) usando el
   MVP actual (latencia del triaje IA: 3,4–3,7 s (3 llamadas, 21-10-2026), medición interna con
-  `gemini-3.5-flash-lite` y texto sintético; dato técnico, no se usa en el pitch), con casos reales (sintéticos o des-anonimizados). El ahorro por caso se mide en el
+  `gemini-3.5-flash-lite` y texto sintético; dato técnico, no se usa en el pitch), con casos reales (sintéticos o anonimizados). El ahorro por caso se mide en el
   piloto, no está medido aún.
 * Instrumentar la métrica norte: tiempo de triaje, tasa de aprobación humana
   sin cambios y casos por semana.
@@ -199,15 +213,13 @@ Enfoque inicial: medianas con muchos datos de clientes (retail, salud, financier
 | Solución | Qué ofrece según su sitio | Precio publicado |
 |:--|:--|:--|
 | cumple21719.cl | Plataforma gratuita; soporte e implementación aparte | Gratis |
-| leyproteccion.cl | Solicitudes básicas; aprobación solo en plan superior | Gratis a 4 UF/mes + IVA ¹ |
+| leyproteccion.cl | Solicitudes básicas; aprobación solo en plan superior | Gratis a 10 UF/mes + IVA y a medida |
 | Confirmer360 (grupo Aurafy) | Suite ISO + Ley 21.719: RAT con IA, ARSOP con portal autenticado por RUT, plazo 30 días con alertas y semáforo, borrador de respuesta, brechas con borrador IA | Desde 1 UF/mes |
-| iDataSeguro | Portal de solicitudes y alertas de vencimiento | Desde $39.000/mes + IVA ² |
+| iDataSeguro | Portal de solicitudes y alertas de vencimiento | Desde UF 1,2/mes + IVA |
 | PrivacyEngine | ARCO+ para e-commerce, con límite de solicitudes | Desde 5 UF/mes |
 | SmartDPO | Planes Esencial / Cumplimiento / Empresa | 5 / 18 / 40 UF/mes |
 | C-ONLINE | Protección de datos con gestión ARCO/P | 10 UF/mes + IVA |
 
-¹ Al revisar el sitio (22-10-2026) la tabla de planes llega también a "10 UF + IVA/mes" (Avanzado) y "A medida" (Corporativo).
-² Al revisar el sitio (22-10-2026) los precios publicados están en UF: "desde UF 1,2 mensual + IVA, referencial"; no se encontró "$39.000".
 
 ### 5.3 Criterios con evidencia (sitios públicos, 22-10-2026)
 
@@ -218,15 +230,16 @@ sitio no lo dice.
 | Criterio | LegalFactorIA | Confirmer360 | iDataSeguro | cumple21719.cl | leyproteccion.cl | PrivacyEngine | SmartDPO | C-ONLINE |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
 | 1. Solicitud en texto libre, sin formulario rígido ni login del titular | ✔ | no informado en su sitio ᵃ | parcial | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
-| 2. Clasifica el derecho con IA | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
+| 2. Clasifica el derecho con IA | ✔ | parcial ᵇ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
 | 3. Redacta borrador / resolución con IA | ✔ | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
 | 4. Explica la urgencia o el riesgo del caso | ✔ | parcial | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
 | 5. Enmascara o minimiza datos personales antes de la IA | ✔ | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio | no informado en su sitio |
 | 6. Calcula el plazo legal con semáforo / alertas | ✔ | ✔ | ✔ | parcial | parcial | no informado en su sitio | parcial | parcial |
 | 7. Exige aprobación humana y deja bitácora / acta | ✔ | parcial | parcial | parcial | parcial | parcial | parcial | parcial |
-| 8. Precio y límite de solicitudes por plan | por definir | desde 1 UF + IVA/mes; sin límite de solicitudes | UF 1,2–6,1 + IVA/mes; no cobra por solicitud | gratis; límite no informado | gratis a 10 UF + IVA/mes y a medida; límite no informado | UF 5 / 12 / 25 al mes con 50 / 200 / 1.000 solicitudes | 5 / 18 / 40 UF/mes; límite de solicitudes no informado | UF 10/mes + IVA; límite no informado |
+| 8. Precio y límite de solicitudes por plan | 1,5 / 3 UF/mes; hasta 20 / 100 solicitudes (hipótesis, §6) | desde 1 UF + IVA/mes; sin límite de solicitudes | UF 1,2–6,1 + IVA/mes; no cobra por solicitud | gratis; límite no informado | gratis a 10 UF + IVA/mes y a medida; límite no informado | UF 5 / 12 / 25 al mes con 50 / 200 / 1.000 solicitudes | 5 / 18 / 40 UF/mes; límite de solicitudes no informado | UF 10/mes + IVA; límite no informado |
 
 ᵃ Su portal es "autenticado por RUT" (requiere identificarse).
+ᵇ Su sitio dice que la IA "sugiere la respuesta procesal correcta según el tipo de derecho solicitado".
 
 **Evidencias (URL + frase textual):**
 
