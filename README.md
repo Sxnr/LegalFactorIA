@@ -48,7 +48,7 @@ competencia y precio en [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §4 a �
 |:--|:--|:--|
 | 1 | Prototipo funcional | <https://legal-factor-ia.vercel.app> (portal) · [`/admin`](https://legal-factor-ia.vercel.app/admin) (panel) · [`/api/estado`](https://legalfactoria-api.onrender.com/api/estado) (versión desplegada) |
 | 2 | Video demo (≤ 5 min) | <https://www.youtube.com/watch?v=W9Up8VCWg7o> · respaldo: [`docs/video/LegalFactorIA_demo.mp4`](docs/video/LegalFactorIA_demo.mp4) |
-| 3 | Deck (≤ 10 láminas) | `docs/presentacion_mvp.pdf` · _pendiente de subir_ |
+| 3 | Deck (≤ 10 láminas) | [`docs/presentacion_mvp.pdf`](docs/presentacion_mvp.pdf) (10 láminas) |
 | 4 | Arquitectura técnica | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) |
 | 5 | Repositorio, README y licencias | este README · [LICENSE (MIT)](LICENSE) · [§8](#8-uso-de-ia-licencias-y-equipo) |
 | 6 | Declaración de uso de IA | [`docs/ESTANDAR_SOHO.md`](docs/ESTANDAR_SOHO.md) §2 |
