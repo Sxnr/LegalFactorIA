@@ -17,5 +17,6 @@ Estado: ✅ listo · 🟡 listo con pendientes · ⏳ por hacer. Actualizado el 
 
 - [x] Enlace del video en esta tabla y en el README.
 - [ ] Deck final (≤ 10 láminas) exportado a PDF y enlazado.
-- [ ] Merge de `feature/integracion-mvp` a `main` y tag de entrega (cuando el equipo lo apruebe).
-- [ ] `curl https://legalfactoria-api.onrender.com/api/estado` muestra el commit de la entrega.
+- [x] Merge de `feature/integracion-mvp` a `main` (PR #11).
+- [ ] Tag de entrega sobre `main` (cuando el equipo lo apruebe).
+- [x] `curl https://legalfactoria-api.onrender.com/api/estado` responde con `"rama": "main"` (Render solo redespliega cuando cambia `backend/`).

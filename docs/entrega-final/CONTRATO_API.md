@@ -94,7 +94,7 @@ Reabrir **no** descarta la edición del Oficial; el texto de la IA sigue siempre
 - Semillas con `createdAt` escalonados: SOL-001 hace 27 días (quedan 3), SOL-002 hace 22 (quedan 8), SOL-003 hace 2.
 
 ## 4 bis. `GET /health` y `GET /api/estado` (públicos)
-Misma respuesta en ambos: `{ "estado": "ok", "servicio": "legalfactoria-api", "version": "0.1.0", "commit": "a171bfc" | null, "rama": "feature/integracion-mvp" | null }`.
+Misma respuesta en ambos: `{ "estado": "ok", "servicio": "legalfactoria-api", "version": "0.1.0", "commit": "dbc7fc1" | null, "rama": "main" | null }`.
 - `commit` (7 caracteres) y `rama` salen de `RENDER_GIT_COMMIT` / `RENDER_GIT_BRANCH`, que Render define en cada despliegue;
   `null` en local. Sirven para verificar qué versión corre en producción sin gastar cuota.
 - `GET /api/estado` es el que usa el frontend para despertar y comprobar el servidor: algunos bloqueadores de anuncios
