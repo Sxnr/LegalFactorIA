@@ -66,7 +66,7 @@
 * **Claude (Anthropic), en chat:** asesoría de producto y negocio, revisión del deck y del speech,
   investigación de mercado y competencia, guion del video.
 * **OpenCode con modelos gratuitos:** apoyo en el rediseño del frontend (Joaquín).
-* **Logo:** [COMPLETAR]. **Deck:** [COMPLETAR].
+* **Logo:** diseñado por Joaquín Castillo en Adobe Photoshop (`docs/marca/`). **Deck:** diseñado por Joaquín Castillo en Canva (`docs/presentacion_mvp.pdf`); los textos y cifras se revisaron con apoyo de Claude.
 * **Lo humano:** la voz del video es de Francisco; las decisiones de producto, legales y de
   negocio, y la revisión y aprobación de cada cambio, son del equipo. Todo cambio generado con IA
   se revisó antes de integrarse a `main`.
