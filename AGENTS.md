@@ -67,7 +67,7 @@ El reclamo original del ciudadano (`textoLibre` / `mensaje_original`) suele ser 
 ## 6. Reglas inquebrantables del proyecto
 1. **Python solo en `backend/`.** Nunca crear archivos `.py` fuera de esa carpeta.
 2. **Datos 100 % sintéticos** en semillas, mocks y tests: nunca RUT, nombres, correos ni teléfonos de personas reales.
-3. **Contrato aditivo:** no eliminar ni renombrar campos de `RespuestaAnalisis`, `VistaFrontend` ni `Solicitud`. La fuente de verdad entre frontend y backend es [`docs/entrega-final/CONTRATO_API.md`](docs/entrega-final/CONTRATO_API.md); si cambia la forma de un dato, se actualiza primero ese archivo.
+3. **Contrato aditivo:** no eliminar ni renombrar campos de `RespuestaAnalisis`, `VistaFrontend` ni `Solicitud`. La fuente de verdad entre frontend y backend es [`docs/CONTRATO_API.md`](docs/CONTRATO_API.md); si cambia la forma de un dato, se actualiza primero ese archivo.
 4. **La IA nunca aprueba:** toda solicitud nace en estado `pendiente` (`"Pendiente de aprobación humana"`) y solo una persona (el Oficial de Cumplimiento) cambia su estado.
 5. **Los plazos los calcula el código, nunca el LLM:** fecha de vencimiento, días restantes y artículo aplicable salen del backend.
 6. **Secretos fuera del repo:** `backend/.env` nunca se lee, se imprime ni se commitea; solo `backend/.env.example` (sin valores reales) está versionado.

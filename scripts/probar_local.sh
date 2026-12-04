@@ -32,7 +32,7 @@ campo() { "$PY" -I -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 oficial=(-H "X-Admin-Token: $TOKEN")
 json=(-H "Content-Type: application/json")
 
-[ -x "$PY" ] || { echo "Falta backend/.venv (ver README §7.1)"; exit 1; }
+[ -x "$PY" ] || { echo "Falta backend/.venv (ver «Correrlo en local» en el README)"; exit 1; }
 
 echo "1) Tests del backend (LLM simulado, sin cuota)"
 "$PY" -m unittest discover -s backend -p "test_*.py" 2>&1 | tail -3 | sed 's/^/   /'

@@ -1,7 +1,7 @@
 # Estándar SOHO · LegalFactorIA
 
-> Entregable del Estándar SOHO, actualizado el 23-10-2026 para la entrega final: checklist de IA
-> responsable, declaración de uso de IA, arquitectura y plan a 90 días (Cupcake MVP). Complementa el
+> Documento del Estándar SOHO (desafío ProductIA, octubre de 2026): checklist de IA responsable,
+> declaración de uso de IA, arquitectura, plan a 90 días (Cupcake MVP), mercado y precio. Complementa el
 > [README](../README.md) (producto), [SECURITY.md](../SECURITY.md) (seguridad) y
 > [ARQUITECTURA.md](ARQUITECTURA.md) (detalle técnico).
 
@@ -66,7 +66,7 @@
 * **Claude (Anthropic), en chat:** asesoría de producto y negocio, revisión del deck y del speech,
   investigación de mercado y competencia, guion del video.
 * **OpenCode con modelos gratuitos:** apoyo en el rediseño del frontend (Joaquín).
-* **Logo:** diseñado por Joaquín Castillo en Adobe Photoshop (`docs/marca/`). **Deck:** diseñado por Joaquín Castillo en Canva (`docs/presentacion_mvp.pdf`); los textos y cifras se revisaron con apoyo de Claude.
+* **Logo:** diseñado por Joaquín Castillo en Adobe Photoshop (`docs/marca/`). **Deck:** diseñado por Joaquín Castillo en Canva (`docs/productia/presentacion_mvp.pdf`); los textos y cifras se revisaron con apoyo de Claude.
 * **Lo humano:** la voz del video es de Francisco; las decisiones de producto, legales y de
   negocio, y la revisión y aprobación de cada cambio, son del equipo. Todo cambio generado con IA
   se revisó antes de integrarse a `main`.
