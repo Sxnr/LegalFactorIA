@@ -1,7 +1,8 @@
-# Contrato API — Entrega Final
+# Contrato API · LegalFactorIA
 
-Fuente de verdad entre backend (Francisco) y frontend (Joaquín). **Solo cambios aditivos.**
-Si algo cambia, se edita aquí primero (commit `contrato: ...`) y se avisa al otro.
+Fuente de verdad entre el backend (FastAPI) y el frontend (React): qué campos viajan, qué responde cada
+endpoint y qué variables de entorno existen. **Solo cambios aditivos:** si la forma de un dato cambia, se
+edita aquí primero (commit `contrato: ...`). El espejo en TypeScript está en `src/lib/types.ts`.
 
 ## 1. Campos nuevos en `VistaFrontend` (bloque `frontend` de cada respuesta)
 Todos opcionales para retrocompatibilidad. `createdAt` (existente) es la fecha de recepción.
@@ -114,7 +115,7 @@ Misma respuesta en ambos: `{ "estado": "ok", "servicio": "legalfactoria-api", "v
 | `VITE_API_URL` | front | `http://localhost:8000` | en el build | existente; cambiarla exige redeploy |
 | `VITE_DEMO_MODE` | front | sin definir | en el build | `true` muestra "Reiniciar demo" en `/admin`; se oculta si `POST /api/demo/reset` responde `404` |
 
-Deploy (detalle en `PLAN.md` F5): Render arranca con
+Deploy (detalle en [`ARQUITECTURA.md`](ARQUITECTURA.md) y [`render.yaml`](../render.yaml)): Render arranca con
 `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` en **un solo proceso**,
 y Vercel usa `vercel.json` con rewrite de todas las rutas a `/index.html`.
 

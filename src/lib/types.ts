@@ -1,6 +1,6 @@
 // Contrato único de datos: la fuente de verdad de la aplicación.
 // Si una vista necesita un campo nuevo, se agrega AQUÍ, nunca localmente.
-// Espejo de docs/entrega-final/CONTRATO_API.md §1 (bloque `frontend` del backend).
+// Espejo de docs/CONTRATO_API.md §1 (bloque `frontend` del backend).
 
 export type TipoDerecho =
   | 'acceso'

@@ -1,8 +1,8 @@
 # Arquitectura · LegalFactorIA
 
-> Entregable 04 (Estándar SOHO). Describe el sistema tal como está en la rama `main` al
-> 23-10-2026: cada dato sale del código, de mediciones con fecha o de documentación oficial citada.
-> Contrato front ↔ back: [`entrega-final/CONTRATO_API.md`](entrega-final/CONTRATO_API.md). Seguridad:
+> Describe el sistema tal como está en la rama `main`: cada dato sale del código, de mediciones con
+> fecha (octubre de 2026) o de documentación oficial citada.
+> Contrato front ↔ back: [`CONTRATO_API.md`](CONTRATO_API.md). Seguridad:
 > [`../SECURITY.md`](../SECURITY.md).
 
 ---
