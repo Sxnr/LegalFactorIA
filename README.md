@@ -24,6 +24,8 @@
   <img src="https://img.shields.io/badge/LLM-Gemini-4285F4?logo=google&logoColor=white" alt="Gemini">
 </p>
 
+<p align="center"><sub>Proyecto terminado (desafío ProductIA, octubre de 2026). La demo sigue publicada en planes gratuitos y puede tardar en despertar o estar apagada; el video muestra el recorrido completo.</sub></p>
+
 ---
 
 > **In short (English):** LegalFactorIA is a full-stack MVP that helps Chilean companies answer personal-data
